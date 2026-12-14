@@ -1,0 +1,44 @@
+# Open WebUI trên VM test-vm. Chạy: docker compose up -d  (trong thư mục chứa file này và file .env)
+services:
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:v0.14.0   # ghim phiên bản: nâng cấp là việc có chủ đích
+    container_name: open-webui
+    restart: unless-stopped
+    # Mạng host: container thấy được 127.0.0.1:9000 (đầu tunnel) của VM.
+    # Không dùng "ports:" vì Docker sẽ mở cổng đi vòng qua ufw.
+    network_mode: host
+    volumes:
+      - open-webui:/app/backend/data
+    env_file: .env                       # OPENAI_API_KEY, WEBUI_SECRET_KEY: không đưa vào git
+    environment:
+      HOST: 127.0.0.1                    # chỉ nghe localhost; ra ngoài qua ssh -L (S7) hoặc Nginx (S8)
+      PORT: "8080"
+      OPENAI_API_BASE_URL: http://127.0.0.1:9000/v1
+      ENABLE_OLLAMA_API: "False"
+      ENABLE_PERSISTENT_CONFIG: "False"  # file này là nguồn cấu hình duy nhất, không bị DB ghi đè
+      # Không gửi danh sách tool (bộ nhớ, ghi chú...) kèm mỗi câu chat. Mặc định "native" gửi tool
+      # → vLLM báo lỗi '"auto" tool choice requires --enable-auto-tool-choice', và prompt dài thêm
+      # → TTFT tăng, sức chứa giảm. Model 0.5B dùng tool cũng kém.
+      DEFAULT_MODEL_PARAMS: '{"function_calling": "legacy"}'
+      # Tài khoản: người đầu tiên đăng ký là admin; người sau ở trạng thái chờ admin duyệt
+      ENABLE_SIGNUP: "True"
+      DEFAULT_USER_ROLE: pending
+      # Chỉ có 1 model → mọi user đã duyệt đều thấy nó, và nó được chọn sẵn.
+      # Mặc định model chỉ hiện cho admin; user thường thấy "Model not selected".
+      BYPASS_MODEL_ACCESS_CONTROL: "True"
+      DEFAULT_MODELS: Qwen/Qwen2.5-0.5B-Instruct
+      # Tắt các tính năng gọi thêm model ngầm. Mỗi tính năng này là thêm request vào vLLM
+      # → làm nhiễu số đo và tốn KV cache.
+      ENABLE_TITLE_GENERATION: "False"
+      ENABLE_TAGS_GENERATION: "False"
+      ENABLE_AUTOCOMPLETE_GENERATION: "False"
+      ENABLE_FOLLOW_UP_GENERATION: "False"
+      ENABLE_RETRIEVAL_QUERY_GENERATION: "False"
+      # Tắt RAG, web search, ảnh, code interpreter: VM chỉ có 2.6 GiB RAM
+      BYPASS_EMBEDDING_AND_RETRIEVAL: "True"
+      ENABLE_WEB_SEARCH: "False"
+      ENABLE_IMAGE_GENERATION: "False"
+      ENABLE_CODE_INTERPRETER: "False"
+
+volumes:
+  open-webui:

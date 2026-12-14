@@ -8,7 +8,7 @@
 flowchart LR
     U["User (trình duyệt)"] -->|HTTPS| N
 
-    subgraph VM["VM — 2 CPU / 4 GB, sau NAT (eonsr.ddns.net)"]
+    subgraph VM["VM test-vm — 2 CPU / 2.6 GiB, sau NAT (eonsr.ddns.net:1109)"]
         N["Nginx"] --> W["Open WebUI :8080"]
         W --> T["Đầu tunnel 127.0.0.1:9000"]
         P["Prometheus"] --> T
