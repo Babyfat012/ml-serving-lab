@@ -118,7 +118,7 @@ S11 làm lúc nào cũng được sau S10, không chặn track Học.
 | Gateway | Chưa có. Open WebUI gọi thẳng vLLM; thêm LiteLLM khi cần dự phòng hoặc giới hạn request | Open WebUI đã lo tài khoản, phân quyền, thống kê |
 | Chỉ số | vLLM `/metrics` → Prometheus trên VM; `results.csv` từ `bench.py` | Laptop yếu và không bật thường xuyên |
 | Tải để đo | Số request đồng thời cố định 1→32; thêm Poisson từ H8 | Dễ tái lập trước, sát thực tế sau |
-| SLO (tạm) | TTFT p95 ≤ 1 s, TPOT p50 ≤ 50 ms; chốt ở S4 | |
+| SLO | **TTFT p95 ≤ 1 s, TPOT p50 ≤ 50 ms** (chốt ở S4) | Theo trải nghiệm người dùng. Mốc sức chứa: vLLM mặc định, prompt 1024 token → **8 request đồng thời**; TTFT là ràng buộc chặt |
 | Chất lượng | Perplexity trên wikitext-2 | So trực tiếp được với llama.cpp |
 | Đo qua VM | `bench.py` chạy trên VM, gọi `127.0.0.1:9000` | Chỉ qua internet một chặng |
 | Laptop tắt | User thấy "offline"; chấp nhận | Dự phòng bằng CPU để sau |
@@ -153,6 +153,7 @@ File chỉ được tạo khi phase cần tới.
 
 ## 7. Nhật ký thay đổi
 
+- 2026-12-14: Chốt SLO sau S4. `bench.py` gửi prompt bằng token id ngẫu nhiên (`--prompt-tokens`), thấp hơn TTFT thật khoảng 9 ms/request do bỏ qua bước tokenize. PDF ghi sai vài thông số máy: công suất GPU thật là 60 W (không phải 30 W), RAM 14 GiB (không phải 8 GB).
 - 2026-12-14: `bench.py`, `plot.py` chuyển sang Claude viết để đi nhanh hơn.
 - 2026-12-14: Bỏ `notes/<phase>.md` — tốn thời gian, ít giá trị; số đo quan trọng ghi thẳng vào mục **Kết quả** của `docs/<phase>.md`.
 - 2026-12-09: Chốt cách mở cho user: port forward + `eonsr.ddns.net`.

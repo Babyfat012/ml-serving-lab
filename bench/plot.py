@@ -59,6 +59,7 @@ def main():
         ax.spines[["top", "right"]].set_visible(False)
 
     def slo(ax, y, label):
+        ax.set_ylim(top=max(ax.get_ylim()[1], y * 1.15))  # đường SLO luôn nằm trong khung
         ax.axhline(y, color=TEXT2, linewidth=1, linestyle="--")
         ax.text(cs[0], y, f" {label}", va="bottom", color=TEXT2, fontsize=9)
 
