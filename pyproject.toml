@@ -5,3 +5,8 @@ requires-python = ">=3.12"
 dependencies = [
     "vllm>=0.35.0",
 ]
+
+[dependency-groups]
+dev = [
+    "matplotlib>=3.11.2",
+]

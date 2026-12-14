@@ -100,7 +100,7 @@ S11 làm lúc nào cũng được sau S10, không chặn track Học.
 
 ## 3. Quy tắc
 
-- **Tự viết lõi, không làm lại cái đã có.** Chỉ tự viết: forward, KV cache, batching (H1–H8), `bench.py`, `plot.py`. Phần còn lại dùng vLLM, llama.cpp, Open WebUI, Nginx, Prometheus.
+- **Tự viết lõi, không làm lại cái đã có.** Chỉ tự viết: forward, KV cache, batching (H1–H8). `bench.py`, `plot.py` do Claude viết, bạn đọc hiểu và chạy. Phần còn lại dùng vLLM, llama.cpp, Open WebUI, Nginx, Prometheus.
 - **Bạn tự viết code.** Claude giải thích, viết test trước, review. Khi bí thì Claude gợi ý từng bước, không đưa lời giải.
 - `engine/` chỉ được import `torch`, `safetensors`, `tokenizers`. `transformers` chỉ dùng trong `tests/` làm đáp án.
 - **Đo khi máy sạch:** không dùng swap, còn ít nhất 6 GB RAM trống, đo 3 lần lấy trung vị, ghi nhiệt độ GPU và phiên bản phần mềm. Khi đo có kiểm soát thì bật `bench-mode` để user thật không chen vào.
@@ -153,6 +153,7 @@ File chỉ được tạo khi phase cần tới.
 
 ## 7. Nhật ký thay đổi
 
+- 2026-12-14: `bench.py`, `plot.py` chuyển sang Claude viết để đi nhanh hơn.
 - 2026-12-14: Bỏ `notes/<phase>.md` — tốn thời gian, ít giá trị; số đo quan trọng ghi thẳng vào mục **Kết quả** của `docs/<phase>.md`.
 - 2026-12-09: Chốt cách mở cho user: port forward + `eonsr.ddns.net`.
 - 2026-12-09: Bản đầu, chốt sau buổi grilling. PDF "Tổng quan bài toán" chỉ dùng để tham khảo.
