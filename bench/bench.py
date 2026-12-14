@@ -10,6 +10,7 @@ import json
 import math
 import os
 import random
+import shutil
 import statistics
 import subprocess
 import time
@@ -21,7 +22,7 @@ import httpx
 
 PROMPT = "Giải thích cách một mô hình ngôn ngữ lớn sinh ra văn bản, từng bước một."
 FIELDS = ["timestamp", "session", "engine", "engine_version", "model", "concurrency", "run",
-          "prompt_tokens", "output_tokens", "ttft_ms", "tpot_ms", "e2e_ms", "batch_tok_s", "gpu_temp_c", "vram_mib"]
+          "prompt_tokens", "output_tokens", "ttft_ms", "tpot_ms", "e2e_ms", "batch_tok_s", "gpu_temp_c", "vram_mib", "rtt_ms"]
 
 
 def p95(xs):
@@ -126,8 +127,25 @@ def prefix_cache_hits(client, url):
     return None
 
 
+def has_gpu():
+    """Máy này có chạy engine không. Trên VM (S9) thì không: bỏ qua kiểm tra máy sạch và số đo GPU."""
+    return shutil.which("nvidia-smi") is not None
+
+
+def rtt_ms(client, url, n=20):
+    """Thời gian 1 vòng HTTP tới server (GET /version, gần như không tốn thời gian xử lý). Trung vị n lần."""
+    ts = []
+    for _ in range(n):
+        t = time.perf_counter()
+        client.get(f"{url}/version")
+        ts.append((time.perf_counter() - t) * 1000)
+    return round(statistics.median(ts), 2)
+
+
 def gpu_stats():
-    """(nhiệt độ °C, VRAM đang dùng MiB) của GPU 0."""
+    """(nhiệt độ °C, VRAM đang dùng MiB) của GPU 0; ("", "") nếu máy này không có GPU."""
+    if not has_gpu():
+        return "", ""
     out = subprocess.run(["nvidia-smi", "--query-gpu=temperature.gpu,memory.used", "--format=csv,noheader,nounits"],
                          capture_output=True, text=True)
     if out.returncode != 0:
@@ -153,7 +171,9 @@ def main():
     args = ap.parse_args()
     levels = [int(x) for x in args.concurrency.split(",")]
 
-    problems = machine_clean()
+    problems = machine_clean() if has_gpu() else []
+    if not has_gpu():
+        print("Máy này không có GPU (không phải máy chạy engine): bỏ qua kiểm tra máy sạch. Tự kiểm tra máy engine.")
     if problems:
         print("Máy chưa sạch: " + "; ".join(problems))
         if not args.force:
@@ -171,6 +191,7 @@ def main():
             ThreadPoolExecutor(max_workers=max(levels)) as pool, \
             out.open("a", newline="") as f:
         version = client.get(f"{args.url}/version").json().get("version", "")
+        rtt = rtt_ms(client, args.url)
         w = csv.DictWriter(f, fieldnames=FIELDS)
         if new_file:
             w.writeheader()
@@ -178,7 +199,7 @@ def main():
         for _ in range(args.warmup):
             batch(pool, client, args, max(levels), rng)
 
-        print(f"session {session} | {args.engine} {version} | {args.model}")
+        print(f"session {session} | {args.engine} {version} | {args.model} | RTT {rtt} ms")
         hits_before = prefix_cache_hits(client, args.url)
         for c in levels:
             per_run = []
@@ -192,7 +213,7 @@ def main():
                     w.writerow({"timestamp": datetime.now().isoformat(timespec="seconds"), "session": session,
                                 "engine": args.engine, "engine_version": version, "model": args.model,
                                 "concurrency": c, "run": run, **m,
-                                "batch_tok_s": round(tok_s, 1), "gpu_temp_c": temp, "vram_mib": vram})
+                                "batch_tok_s": round(tok_s, 1), "gpu_temp_c": temp, "vram_mib": vram, "rtt_ms": rtt})
                 f.flush()
                 per_run.append((tok_s, results))
 
