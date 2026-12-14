@@ -129,7 +129,7 @@ S11 làm lúc nào cũng được sau S10, không chặn track Học.
 
 ## 5. Mở cho user thật (S11)
 
-**Đã chốt:** port forward 80/443 trên router về VM `192.168.2.34`, đã được quản trị viên cho phép. Tên miền dùng luôn `eonsr.ddns.net`.
+**Đã chốt:** port forward 80/443 trên router về VM `test-vm` (`192.168.2.29`; SSH từ ngoài qua cổng 1109), đã được quản trị viên cho phép. Tên miền dùng luôn `eonsr.ddns.net`.
 
 **Kiểm tra trước khi làm S11:**
 - [ ] Từ mạng ngoài (ví dụ điện thoại dùng 4G), `curl http://eonsr.ddns.net` tới được VM. Nếu nhà mạng chặn cổng 80 thì certbot không xin được chứng chỉ, phải đổi sang cách xác minh qua cổng 443 hoặc DNS.
@@ -153,6 +153,7 @@ File chỉ được tạo khi phase cần tới.
 
 ## 7. Nhật ký thay đổi
 
+- 2026-12-14: VM thật là `test-vm` 192.168.2.29, SSH cổng 1109, Ubuntu 24.04 (không phải 192.168.2.34).
 - 2026-12-14: Chốt SLO sau S4. `bench.py` gửi prompt bằng token id ngẫu nhiên (`--prompt-tokens`), thấp hơn TTFT thật khoảng 9 ms/request do bỏ qua bước tokenize. PDF ghi sai vài thông số máy: công suất GPU thật là 60 W (không phải 30 W), RAM 14 GiB (không phải 8 GB).
 - 2026-12-14: `bench.py`, `plot.py` chuyển sang Claude viết để đi nhanh hơn.
 - 2026-12-14: Bỏ `notes/<phase>.md` — tốn thời gian, ít giá trị; số đo quan trọng ghi thẳng vào mục **Kết quả** của `docs/<phase>.md`.
