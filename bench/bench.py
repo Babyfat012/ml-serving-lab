@@ -8,6 +8,7 @@ import argparse
 import csv
 import json
 import math
+import os
 import random
 import statistics
 import subprocess
@@ -148,6 +149,7 @@ def main():
     ap.add_argument("--seed", type=int, help="mặc định ngẫu nhiên: mỗi lần chạy một bộ prompt mới, không trúng cache của lần trước")
     ap.add_argument("--out", default="results.csv")
     ap.add_argument("--force", action="store_true", help="đo dù máy chưa sạch")
+    ap.add_argument("--api-key", default=os.environ.get("VLLM_API_KEY"), help="mặc định lấy từ biến môi trường VLLM_API_KEY")
     args = ap.parse_args()
     levels = [int(x) for x in args.concurrency.split(",")]
 
@@ -164,7 +166,8 @@ def main():
     session = datetime.now().isoformat(timespec="seconds")
     rng = random.Random(args.seed)
 
-    with httpx.Client(timeout=300) as client, \
+    headers = {"Authorization": f"Bearer {args.api_key}"} if args.api_key else {}
+    with httpx.Client(timeout=300, headers=headers) as client, \
             ThreadPoolExecutor(max_workers=max(levels)) as pool, \
             out.open("a", newline="") as f:
         version = client.get(f"{args.url}/version").json().get("version", "")
