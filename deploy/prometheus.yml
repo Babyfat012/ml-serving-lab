@@ -1,0 +1,24 @@
+# Prometheus của dự án (S10), chạy trong docker-compose.yml, nghe 127.0.0.1:9091.
+# (Prometheus snap sẵn có trên VM ở :9090 là của người khác/cấu hình mặc định: không đụng.)
+global:
+  scrape_interval: 15s
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  # vLLM trên laptop qua tunnel. /metrics không cần API key.
+  # 5 s: chat ngắn vài giây, 15 s thì gauge num_requests_running hay bị lỡ.
+  - job_name: vllm
+    scrape_interval: 5s
+    static_configs:
+      - targets: ["127.0.0.1:9000"]
+
+  # node-exporter sẵn có trên VM: CPU, RAM, mạng của VM.
+  - job_name: node
+    static_configs:
+      - targets: ["127.0.0.1:9100"]
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["127.0.0.1:9091"]
