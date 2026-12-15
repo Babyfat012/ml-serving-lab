@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<!-- Nguồn của docs/diagrams/findit-architecture.png. Vẽ lại:
+     google-chrome --headless=new --hide-scrollbars --force-device-scale-factor=2 --window-size=2040,1290 \
+       --virtual-time-budget=8000 --screenshot=docs/diagrams/findit-architecture.png docs/diagrams/findit-architecture.html
+     rough.js (MIT) + Excalifont (OFL) tải từ unpkg. -->
+<html><head><meta charset="utf-8"><title>FindIt architecture</title>
+<style>
+@font-face{font-family:'Excalifont';src:url('https://unpkg.com/@excalidraw/excalidraw@0.18.0/dist/prod/fonts/Excalifont/Excalifont-Regular-349fac6ca4700ffec595a7150a0d1e1d.woff2') format('woff2');unicode-range:U+462-463,U+472-475,U+4D8-4D9,U+4E2-4E3,U+4E6-4E9,U+4EE-4EF;}
+@font-face{font-family:'Excalifont';src:url('https://unpkg.com/@excalidraw/excalidraw@0.18.0/dist/prod/fonts/Excalifont/Excalifont-Regular-3f2c5db56cc93c5a6873b1361d730c16.woff2') format('woff2');unicode-range:U+2C7,U+2D8-2D9,U+2DB,U+2DD,U+302,U+306-307,U+30A-30C,U+326-328,U+212E,U+2211,U+FB01-FB02;}
+@font-face{font-family:'Excalifont';src:url('https://unpkg.com/@excalidraw/excalidraw@0.18.0/dist/prod/fonts/Excalifont/Excalifont-Regular-41b173a47b57366892116a575a43e2b6.woff2') format('woff2');unicode-range:U+37E,U+384-38A,U+38C,U+38E-393,U+395-3A1,U+3A3-3A8,U+3AA-3CF,U+3D7;}
+@font-face{font-family:'Excalifont';src:url('https://unpkg.com/@excalidraw/excalidraw@0.18.0/dist/prod/fonts/Excalifont/Excalifont-Regular-623ccf21b21ef6b3a0d87738f77eb071.woff2') format('woff2');unicode-range:U+300-301,U+303;}
+@font-face{font-family:'Excalifont';src:url('https://unpkg.com/@excalidraw/excalidraw@0.18.0/dist/prod/fonts/Excalifont/Excalifont-Regular-a88b72a24fb54c9f94e3b5fdaa7481c9.woff2') format('woff2');unicode-range:U+20-7E,U+A0-A3,U+A5-A6,U+A8-AB,U+AD-B1,U+B4,U+B6-B8,U+BA-FF,U+131,U+152-153,U+2BC,U+2C6,U+2DA,U+2DC,U+304,U+308,U+2013-2014,U+2018-201A,U+201C-201E,U+2020,U+2022,U+2024-2026,U+2030,U+2039-203A,U+20AC,U+2122,U+2212;}
+@font-face{font-family:'Excalifont';src:url('https://unpkg.com/@excalidraw/excalidraw@0.18.0/dist/prod/fonts/Excalifont/Excalifont-Regular-b9dcf9d2e50a1eaf42fc664b50a3fd0d.woff2') format('woff2');unicode-range:U+400-45F,U+490-491,U+2116;}
+@font-face{font-family:'Excalifont';src:url('https://unpkg.com/@excalidraw/excalidraw@0.18.0/dist/prod/fonts/Excalifont/Excalifont-Regular-be310b9bcd4f1a43f571c46df7809174.woff2') format('woff2');unicode-range:U+100-130,U+132-137,U+139-149,U+14C-151,U+154-17E,U+192,U+1FC-1FF,U+218-21B,U+237,U+1E80-1E85,U+1EF2-1EF3,U+2113;}
+html,body{margin:0;background:#fff}
+svg text{font-family:'Excalifont','Comic Sans MS',cursive;fill:#1e1e1e}
+</style></head>
+<body><svg id="d" width="2040" height="1290" xmlns="http://www.w3.org/2000/svg"></svg>
+<script src="https://unpkg.com/roughjs@4.6.6/bundled/rough.js"></script>
+<script>
+const svg = document.getElementById('d'), rc = rough.svg(svg), NS = 'http://www.w3.org/2000/svg';
+const SAMPLE = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789()·→≤≥↑−★\'"/<>@+=_-.,:;';
+Promise.all([14, 19, 24, 34].map(z => document.fonts.load(z + 'px Excalifont', SAMPLE))).then(draw);
+function draw() {
+const T = {
+  pink:   {fill:'#fff0f6', stroke:'#c2255c'}, yellow: {fill:'#fff9db', stroke:'#e67700'},
+  blue:   {fill:'#e7f5ff', stroke:'#1971c2'}, purple: {fill:'#f3f0ff', stroke:'#7048e8'},
+  green:  {fill:'#ebfbee', stroke:'#2f9e44'}, grey:   {fill:'#f1f3f5', stroke:'#868e96'},
+  orange: {fill:'#fff4e6', stroke:'#e8590c'}, white:  {fill:'#ffffff', stroke:'#495057'},
+};
+const C = {S:'#e8590c', T:'#7048e8', M:'#1971c2', step:'#868e96'};
+let seed = 7;
+const add = n => (svg.appendChild(n), n);
+function rect(x, y, w, h, t, o = {}) {
+  add(rc.rectangle(x, y, w, h, {fill:t.fill, fillStyle:'solid', stroke:t.stroke, strokeWidth:o.sw || 1.6,
+    roughness:o.rough ?? 1.1, bowing:1, seed:seed++, strokeLineDash:o.dash}));
+}
+function text(x, y, s, o = {}) {
+  const lines = String(s).split('\n'), size = o.size || 15, lh = o.lh || size * 1.3;
+  const t = document.createElementNS(NS, 'text');
+  t.setAttribute('x', x); t.setAttribute('y', y); t.setAttribute('font-size', size);
+  t.setAttribute('text-anchor', o.anchor || 'start');
+  if (o.color) t.style.fill = o.color;
+  lines.forEach((l, i) => { const ts = document.createElementNS(NS, 'tspan');
+    ts.setAttribute('x', x); ts.setAttribute('dy', i ? lh : 0); ts.textContent = l; t.appendChild(ts); });
+  return add(t);
+}
+function label(x, y, s, color, size = 14) {           // nhãn mũi tên có nền trắng
+  const t = text(x, y, s, {size, anchor:'middle', color}), b = t.getBBox();
+  const r = document.createElementNS(NS, 'rect');
+  r.setAttribute('x', b.x - 4); r.setAttribute('y', b.y - 2); r.setAttribute('width', b.width + 8);
+  r.setAttribute('height', b.height + 4); r.setAttribute('fill', '#fff'); r.setAttribute('rx', 4);
+  svg.insertBefore(r, t);
+}
+function chip(x, y, s, t) {                             // nhãn nhỏ dạng "tag"
+  const tx = text(x + 8, y + 15, s, {size:13, color:t.stroke}), b = tx.getBBox();
+  svg.removeChild(tx); rect(x, y, b.width + 16, 22, t, {sw:1, rough:0.6}); add(tx);
+}
+function box(x, y, w, h, t, title, body = '', o = {}) {
+  rect(x, y, w, h, t, o);
+  text(x + 12, y + 26, title, {size:o.ts || 19});
+  if (body) text(x + 12, y + 50, body, {size:o.bs || 14.5, color:'#343a40'});
+  if (o.tag) chip(o.tagLeft ? x + 10 : x + w - o.tag.length * 7.6 - 26, y - 11, o.tag, o.tagT || T.pink);
+}
+function zone(x, y, w, h, t, name, right) { rect(x, y, w, h, {fill:'transparent', stroke:t.stroke}, {dash:[8, 6], sw:1.4});
+  chip(right ? x + w - name.length * 7.2 - 30 : x + 10, y - 11, name, t); }
+function arrow(pts, color, o = {}) {
+  add(rc.linearPath(pts, {stroke:color, strokeWidth:o.sw || 1.8, roughness:0.8, seed:seed++, strokeLineDash:o.dash}));
+  const [a, b] = pts.slice(-2), ang = Math.atan2(b[1] - a[1], b[0] - a[0]), L = 11;
+  for (const d of [-0.45, 0.45])
+    add(rc.line(b[0], b[1], b[0] - L * Math.cos(ang + d), b[1] - L * Math.sin(ang + d),
+      {stroke:color, strokeWidth:o.sw || 1.8, roughness:0.5, seed:seed++}));
+}
+function steps(x, y, w, h, gap, list, dir = 'h') {
+  list.forEach((s, i) => {
+    const bx = dir === 'h' ? x + i * (w + gap) : x, by = dir === 'h' ? y : y + i * (h + gap);
+    rect(bx, by, w, h, T.white, {sw:1.2, rough:0.7});
+    text(bx + w / 2, by + (s.includes('\n') ? h / 2 - 3 : h / 2 + 5), s, {size:14, anchor:'middle'});
+    if (i < list.length - 1) arrow(dir === 'h' ? [[bx + w + 2, by + h / 2], [bx + w + gap - 2, by + h / 2]]
+                                               : [[bx + w / 2, by + h + 2], [bx + w / 2, by + h + gap - 2]], C.step, {sw:1.3});
+  });
+}
+function person(cx, cy, name, color) {
+  add(rc.circle(cx, cy, 30, {stroke:color, strokeWidth:2, fill:'#fff', fillStyle:'solid', seed:seed++}));
+  add(rc.linearPath([[cx, cy + 15], [cx, cy + 55]], {stroke:color, strokeWidth:2, seed:seed++}));
+  add(rc.linearPath([[cx - 22, cy + 30], [cx + 22, cy + 30]], {stroke:color, strokeWidth:2, seed:seed++}));
+  add(rc.linearPath([[cx - 18, cy + 82], [cx, cy + 55], [cx + 18, cy + 82]], {stroke:color, strokeWidth:2, seed:seed++}));
+  text(cx, cy + 104, name, {size:15, anchor:'middle'});
+}
+
+// ---------- tiêu đề ----------
+text(30, 48, 'FindIt · system architecture', {size:34});
+text(32, 78, 'search Amazon electronics by photo or text · Track D', {size:16, color:'#666'});
+
+// ---------- người dùng + VM ----------
+person(150, 190, 'User (phone / browser)', C.S);
+
+rect(330, 110, 1090, 800, {fill:'transparent', stroke:'#1e1e1e'}, {sw:2});
+text(350, 145, 'VM test-vm · always on', {size:24});
+text(640, 145, '2 vCPU · 4 GiB (balloon) · Docker', {size:15, color:'#666'});
+
+box(370, 180, 300, 120, T.pink, 'Nginx (S8)', 'HTTPS + certbot (S11)\nBasic Auth / invite · limit_req\nbench-mode', {tag:'security'});
+box(760, 180, 290, 120, T.yellow, 'Web UI (static)', 'camera button · search box\nresult grid · filters\n"find similar" · like / dislike');
+box(1100, 180, 280, 120, T.grey, 'Track S (independent)', 'Open WebUI · vLLM tunnel\nnot needed by FindIt', {dash:[6, 5]});
+
+zone(370, 345, 1010, 175, T.yellow, 'app · FindIt API · FastAPI + onnxruntime', true);
+steps(395, 405, 176, 72, 22, ['Decode +\nresize image', 'CLIP int8 embed\n(~56 ms / image)', 'Cosine top-K\nnumpy · ≤200k', 'Filters\ncategory · price · ★', 'Log query\n+ latency']);
+
+box(370, 565, 300, 135, T.blue, 'Model store', 'models/current → v<n>/\nmodel_int8.onnx · vectors.npy\nmetrics.json · card.md', {tag:'deploy = symlink', tagT:T.purple, tagLeft:true});
+box(760, 565, 290, 135, T.blue, 'SQLite', 'queries · clicks · feedback\nconsented photos (30 days)\nbackup every night');
+box(1100, 565, 280, 135, T.orange, 'Prometheus (S10)', 'API latency · errors · RAM\nalert: MemAvailable < 300 MB\nonline metrics');
+
+zone(370, 745, 1010, 140, T.purple, 'scheduled · systemd timer 02:00');
+steps(395, 795, 225, 66, 22, ['Online metrics\nCTR · like rate', 'Backup SQLite', 'Purge photos\n> 30 days', 'Export feedback\n→ Drive']);
+
+// ---------- Colab ----------
+rect(1490, 110, 520, 800, T.green, {sw:2});
+text(1510, 145, 'Google Colab Pro · GPU', {size:24});
+text(1512, 170, 'budget ≤ 40 CU of 200', {size:15, color:'#666'});
+steps(1530, 195, 440, 62, 30, [
+  '1 · load catalog + frozen E1/E2 (Drive)', '2 · download images (MAIN + filtered alt)',
+  '3 · embed catalog · CLIP v0', '4 · fine-tune (contrastive)\ntrain products only → v1',
+  '5 · evaluate E1 / E2 · Recall@1/10 · MRR', '6 · gate: E2 R@10 ↑ and E1 ≥ −1 pt',
+  '7 · export ONNX int8 → models/v<n>/'], 'v');
+
+// ---------- bên ngoài ----------
+box(1530, 15, 440, 78, T.grey, 'Amazon image CDN', 'm.media-amazon.com · photos are never stored', {ts:17, bs:14});
+box(30, 650, 260, 135, T.grey, "Amazon Reviews'23", 'McAuley Lab · research use\nmeta_Electronics.jsonl.gz\n1.3 GB · 1.6 M products');
+
+// ---------- đáy: laptop, Drive, chú giải ----------
+rect(330, 960, 570, 300, T.grey, {sw:2});
+text(350, 992, 'Laptop · dev only, not needed at runtime', {size:19});
+person(450, 1065, 'You (dev / MLOps)', C.T);
+box(600, 1010, 275, 90, T.purple, 'D0 data survey', 'catalog 100–200k products\nfreeze E1 / E2', {ts:17, bs:14});
+box(600, 1130, 275, 95, T.blue, 'Deploy script', 'pull v<n> → scp to VM\nswitch symlink · rollback', {ts:17, bs:14});
+
+box(960, 960, 460, 210, T.blue, 'Google Drive', 'data/     catalog.parquet · E1 / E2 (frozen)\nmodels/   v0 · v1 · … (+ metrics, card)\nfeedback/ nightly exports → next fine-tune', {bs:15});
+chip(970, 1180, 'E3 = ~100 own phone photos, judged by hand (D4)', T.orange);
+
+rect(1490, 960, 520, 300, T.white, {sw:1.4});
+text(1510, 990, 'Flows', {size:20});
+const col1 = ['S · serving', 'S1  photo / text query', 'S2  static web page', 'S3  /api/search', 'S4  load model + vectors', 'S5  log query · click', 'S6  top-20 results', 'S7  browser loads images', '', 'M · monitoring / ops', 'M1  /metrics scrape', 'M2  nightly job reads logs', 'M3  online metrics', 'M4  feedback → Drive'];
+const col2 = ['T · training / deploy', 'T1  download metadata', 'T2  catalog + E1/E2 → Drive', 'T3  Colab reads data', 'T4  download images', 'T5  write models/v<n>', 'T6  pull model', 'T7  scp + switch symlink'];
+col1.forEach((s, i) => text(1510, 1016 + i * 17, s, {size:14, color: s.startsWith('S ·') ? C.S : s.startsWith('M ·') ? C.M : '#343a40'}));
+col2.forEach((s, i) => text(1765, 1016 + i * 17, s, {size:14, color: s.startsWith('T ·') ? C.T : '#343a40'}));
+
+// ---------- mũi tên: phục vụ (S) ----------
+arrow([[180, 205], [370, 205]], C.S);                 label(275, 196, '(S1) photo / text', C.S);
+arrow([[370, 270], [180, 270]], C.S);                 label(275, 261, '(S6) top-20 results', C.S);
+arrow([[670, 225], [760, 225]], C.S);                 label(715, 216, '(S2)', C.S);
+arrow([[520, 300], [520, 345]], C.S);                 label(600, 327, '(S3) /api/search', C.S);
+arrow([[650, 565], [650, 477]], C.S);                 label(735, 545, '(S4) load at start', C.S);
+arrow([[905, 520], [905, 565]], C.S);                 label(985, 545, '(S5) log', C.S);
+arrow([[1030, 180], [1030, 55], [1530, 55]], C.S, {dash:[7, 5]}); label(1280, 46, '(S7) browser loads product images', C.S);
+
+// ---------- mũi tên: train / deploy (T) ----------
+arrow([[160, 785], [160, 1030], [600, 1030]], C.T);   label(160, 935, '(T1) download\nmeta 1.3 GB', C.T);
+arrow([[875, 1050], [960, 1050]], C.T);               label(917, 1040, '(T2)', C.T);
+arrow([[1420, 1000], [1445, 1000], [1445, 226], [1530, 226]], C.T); label(1445, 640, '(T3)', C.T);
+arrow([[1990, 93], [1990, 318], [1970, 318]], C.T);   label(1990, 205, '(T4)', C.T);
+arrow([[1530, 780], [1468, 780], [1468, 1100], [1420, 1100]], C.T); label(1468, 860, '(T5)', C.T);
+arrow([[960, 1160], [875, 1160]], C.T);               label(917, 1150, '(T6)', C.T);
+arrow([[740, 1225], [740, 1245], [345, 1245], [345, 632], [370, 632]], C.T); label(345, 935, '(T7) scp +\nsymlink', C.T);
+
+// ---------- mũi tên: theo dõi (M) ----------
+arrow([[1240, 520], [1240, 565]], C.M);               label(1310, 545, '(M1) /metrics', C.M);
+arrow([[905, 700], [905, 745]], C.M);                 label(985, 724, '(M2) read logs', C.M);
+arrow([[1240, 745], [1240, 700]], C.M);               label(1320, 724, '(M3) metrics', C.M);
+arrow([[1250, 861], [1250, 960]], C.M);               label(1250, 935, '(M4) feedback export', C.M);
+}
+</script></body></html>

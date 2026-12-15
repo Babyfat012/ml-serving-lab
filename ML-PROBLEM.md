@@ -1,0 +1,241 @@
+# Bài toán Track D: FindIt, tìm sản phẩm điện tử bằng ảnh chụp hoặc mô tả
+
+> **Đây là nguồn tham chiếu (source of truth) cho Track D.** Mọi phase D0–D5 đều bám vào file này. Muốn đổi định nghĩa, metric hay ràng buộc nào: sửa file này trước, ghi vào **Nhật ký thay đổi**, rồi mới làm.
+>
+> Trạng thái: **bản 2 (2026-12-15)**. Các ô ghi *(chốt ở Dx)* là chỗ cố tình để trống, phải đo xong mới điền.
+>
+> Sơ đồ kiến trúc: [`docs/diagrams/findit-architecture.png`](docs/diagrams/findit-architecture.png)
+
+## 1. Mục tiêu và tiêu chí chọn đề tài
+
+Đề tài phải thỏa 4 tiêu chí:
+
+| Tiêu chí | Cách đáp ứng |
+|---|---|
+| **Tận dụng VM chạy liên tục** | Web app + API tìm kiếm chạy 24/7 trên VM, **không phụ thuộc laptop**. Job hằng đêm tính chỉ số và backup |
+| **Tận dụng GPU Colab** | Embed toàn bộ catalog. Fine-tune CLIP bằng học tương phản trên cặp (ảnh, tiêu đề) |
+| **App thật, có FE và UX, người dùng thật** | Web chạy tốt trên điện thoại: chụp ảnh hoặc gõ mô tả → danh sách sản phẩm giống nhất. Người dùng: bạn, đồng nghiệp; mở rộng sau S11 |
+| **Dữ liệu lớn, đa dạng, chuẩn từ đầu** | Amazon Reviews 2023, nhóm Electronics: 1.6 triệu sản phẩm, có ảnh, tiêu đề, danh mục. Không cần gán nhãn tay để bắt đầu |
+
+**Mức tham vọng:** vừa phải.
+- Một model (CLIP ViT-B/32), một chỗ ML rõ ràng (truy hồi theo vector), không có cascade.
+- Track LLM (S0–S11) chạy độc lập, không bắt buộc cho FindIt.
+- **App dùng được trước khi train:** CLIP gốc chưa fine-tune đã tìm được. Fine-tune chỉ là bước cải thiện.
+
+## 2. Phát biểu bài toán
+
+**Tình huống dùng thật:**
+- Thấy một món đồ điện tử ngoài đời (tai nghe, chuột, sạc, loa, ốp…) → **chụp ảnh** → xem món đó là gì, giá khoảng bao nhiêu, có món nào tương tự.
+- Biết mình cần gì nhưng không biết tên → **gõ mô tả** ("tai nghe chụp tai chống ồn có mic") → danh sách sản phẩm phù hợp.
+- Thấy một kết quả gần đúng → bấm **"Tìm món tương tự"** để tìm tiếp từ sản phẩm đó.
+
+**Đầu vào** (một trong ba):
+- ảnh (chụp bằng camera hoặc chọn từ máy);
+- câu mô tả bằng chữ (tiếng Anh, vì catalog là tiếng Anh);
+- mã một sản phẩm trong catalog.
+
+**Đầu ra:** top-K sản phẩm (K = 20), mỗi sản phẩm gồm ảnh chính, tiêu đề, danh mục, giá (nếu có), điểm và số đánh giá, link `amazon.com/dp/<parent_asin>`.
+
+**Cách tìm:**
+- Truy vấn được CLIP biến thành vector 512 chiều.
+- Đem so cosine với vector của mọi sản phẩm trong catalog.
+- Lấy top-K, rồi áp bộ lọc (danh mục, có giá, số sao).
+
+Cách trộn điểm ảnh và điểm chữ của sản phẩm *(chốt ở D1)*.
+
+**Câu hỏi cần trả lời bằng số đo:**
+- **Q1:** CLIP gốc tìm tốt tới đâu trên catalog Amazon? (mốc)
+- **Q2:** Fine-tune trên Colab tăng được bao nhiêu, và tốn bao nhiêu CU?
+- **Q3:** Ảnh người dùng chụp bằng điện thoại kém hơn ảnh studio của Amazon bao nhiêu? (khoảng cách giữa dữ liệu train và dữ liệu thật)
+- **Q4:** Lượng tử hóa int8 trên VM làm mất bao nhiêu chất lượng tìm kiếm?
+
+## 3. Ứng dụng và UX
+
+**Giao diện, ưu tiên điện thoại:**
+
+| Màn hình | Nội dung |
+|---|---|
+| **Trang chủ** | Nút lớn **📷 Chụp ảnh** (`<input type="file" accept="image/*" capture>`), ô **gõ mô tả**, vài ví dụ gợi ý |
+| **Kết quả** | Ảnh truy vấn thu nhỏ ở đầu trang. Lưới thẻ sản phẩm: ảnh, tiêu đề 2 dòng, giá, ★. Bộ lọc: danh mục, chỉ hiện món có giá, ★ ≥ 4 |
+| **Thẻ sản phẩm** | Bấm vào thì mở trang Amazon (đếm click). Có nút **"Tìm món tương tự"**, nút **👍 Đúng món này / 👎 Không liên quan** |
+| **Trạng thái** | Đang tìm: khung xương (skeleton). Không có kết quả tốt: gợi ý chụp lại gần hơn, đủ sáng. Lỗi: thông báo rõ ràng, không treo |
+
+**Mục tiêu UX:**
+- Từ lúc bấm chụp tới lúc thấy kết quả **≤ 2 s** trên 4G *(chốt ở D2 bằng số đo)*.
+- Dùng được bằng một tay.
+- Không cần đăng nhập ở giai đoạn đầu.
+
+**Truy cập:**
+- Trước S11: chỉ qua `ssh -L`.
+- Sau S11: HTTPS + Nginx Basic Auth hoặc mã mời, để giới hạn người dùng và tránh bị lạm dụng.
+
+**Quyền riêng tư:**
+- Ảnh người dùng **không được lưu mặc định**: chỉ lưu vector và log.
+- Chỉ lưu ảnh (thu nhỏ 224 px) khi người dùng **tự tick "Cho phép dùng ảnh để cải thiện"**. Giữ 30 ngày rồi xóa.
+
+## 4. Dữ liệu
+
+**Nguồn:** Amazon Reviews 2023 (McAuley Lab, UCSD). Trích dẫn: Hou et al., arXiv:2403.03952 (2024).
+- **License không ghi rõ** (chỉ "Copyright © 2024, McAuley Lab") → chỉ dùng học tập và nghiên cứu cá nhân.
+- **Không phát tán lại** dữ liệu hay vector.
+- App **hiển thị ảnh bằng link gốc** của Amazon, không lưu ảnh.
+
+**Đã xác nhận** (trang chính thức + Hugging Face):
+- Electronics: 1.6 triệu sản phẩm, file `meta_Electronics.jsonl.gz` 1.31 GB.
+- Trường dữ liệu: `title`, `categories`, `images` (cỡ `thumb` / `large` / `hi_res`, kèm `variant`: `MAIN`, `PT01`…), `price`, `average_rating`, `rating_number`, `store`, `parent_asin`.
+
+**Nhìn thử 20.000 sản phẩm đầu file (2026-12-15; chưa phải mẫu ngẫu nhiên):**
+- `categories` không rỗng: **92.9%**.
+- Có ảnh `MAIN` + ít nhất 1 ảnh phụ: **84.1%**.
+- `price` rỗng: 3/5 mẫu xem tay → **phải đo tỉ lệ ở D0**.
+- **Ảnh phụ thường là ảnh chú thích, sơ đồ kích thước, có chữ**, không giống ảnh người dùng tự chụp. Ảnh `MAIN` đôi khi là ảnh ghép.
+
+**Catalog** *(chốt ở D0)*:
+- **100–200 nghìn** sản phẩm Electronics có ảnh `MAIN` tải được và có tiêu đề.
+- Giới hạn bởi RAM VM: 200 nghìn × 512 × fp16 ≈ 200 MB.
+- Ưu tiên sản phẩm có nhiều đánh giá (là hàng người ta thật sự mua).
+
+**Ba tập đánh giá, đóng băng sau D0** (trừ E3 làm ở D4):
+
+| Tập | Truy vấn | Đáp án | Đo cái gì |
+|---|---|---|---|
+| **E1: chữ → sản phẩm** | Tiêu đề rút gọn của sản phẩm (bỏ thương hiệu và mã model) *(cách rút gọn chốt ở D0)* | Đúng sản phẩm đó | Tìm bằng mô tả |
+| **E2: ảnh → sản phẩm** | Một ảnh phụ **đã lọc**, bỏ ảnh sơ đồ/nhiều chữ *(cách lọc chốt ở D0)*. Ảnh truy vấn không nằm trong index | Đúng sản phẩm đó | Tìm bằng ảnh, trong điều kiện ảnh đẹp |
+| **E3: ảnh thật** | **~100 ảnh tự chụp** đồ điện tử thật bằng điện thoại | Người chấm tay: top-5 có món **đúng loại** không | Khoảng cách giữa ảnh studio và ảnh thật (Q3) |
+
+**Chia cho fine-tune:**
+- Chia theo **sản phẩm** (`parent_asin`), seed cố định.
+- Sản phẩm thuộc E1/E2 **không bao giờ** xuất hiện trong dữ liệu train.
+- Chúng vẫn nằm trong index, như ngoài thực tế.
+
+**Lưu trữ:**
+- Không lưu ảnh catalog.
+- Dữ liệu, vector, model nằm trong `ml/data/` (không vào git) và Google Drive (cho Colab).
+
+## 5. Model
+
+| Phiên bản | Mô tả | Chạy ở |
+|---|---|---|
+| **v0** | CLIP ViT-B/32 gốc (OpenAI), không train | Colab embed catalog; VM nhúng truy vấn |
+| **v1** | Fine-tune học tương phản trên cặp (`MAIN`, tiêu đề) + (ảnh phụ đã lọc, tiêu đề) của sản phẩm train | Colab |
+
+**Đóng gói cho VM:** xuất ONNX, lượng tử hóa int8 cả hai nhánh ảnh và chữ.
+- Đã đo bản gốc int8 trên VM: **56 ms/ảnh, RAM đỉnh 284 MiB**.
+
+**Kho model (model registry):** đơn giản, không dùng MLflow.
+- Mỗi phiên bản một thư mục `models/v<n>/` gồm model ONNX, `catalog_vectors.npy`, `metrics.json`, `card.md` (dữ liệu, seed, CU đã dùng).
+- **Deploy** = đổi symlink `models/current` + reload API.
+- **Rollback** = đổi symlink về bản cũ.
+
+**Điều kiện deploy bản mới:**
+- **E2 Recall@10 tăng**;
+- **E1 Recall@10 không giảm quá 1 điểm**;
+- độ trễ và RAM trên VM vẫn đạt.
+
+## 6. Metric
+
+**Offline** (trên E1/E2):
+- **Recall@1, Recall@10, MRR**.
+- E3: **Success@5** (người chấm).
+
+**Hệ thống** (đo bằng phương pháp `bench.py`, chốt ở D2):
+
+| Metric | Mục tiêu ban đầu |
+|---|---|
+| Độ trễ API p95, truy vấn chữ | ≤ 300 ms |
+| Độ trễ API p95, truy vấn ảnh (không tính upload) | ≤ 500 ms |
+| RAM đỉnh của API trên VM | ≤ 600 MiB |
+| Uptime | Chạy được khi laptop tắt (luôn luôn) |
+
+**Online** (từ log SQLite, tính hằng đêm):
+- số lượt tìm và người dùng mỗi ngày;
+- **tỉ lệ có click** (CTR);
+- % lượt tìm không ai bấm;
+- tỉ lệ 👍 / 👎;
+- vị trí trung bình của kết quả được bấm.
+
+**Baseline phải vượt:** tìm từ khóa BM25 trên tiêu đề (cho truy vấn chữ). CLIP v0 phải vượt BM25 trên E1, nếu không thì phải trộn hai điểm.
+
+## 7. Kiến trúc
+
+Sơ đồ: [`docs/diagrams/findit-architecture.png`](docs/diagrams/findit-architecture.png)
+
+| Máy | Vai trò | Chạy gì |
+|---|---|---|
+| **VM test-vm** (luôn bật) | Phục vụ người dùng | Nginx (S8, đã có) → web tĩnh + **API FindIt** (FastAPI + onnxruntime + numpy). **SQLite** (log truy vấn, click, feedback). **Job hằng đêm** (systemd timer): chỉ số online, backup SQLite, xóa ảnh quá 30 ngày. Prometheus (S10, đã có) |
+| **Colab Pro** | Mọi việc cần GPU | Tải ảnh → embed catalog; fine-tune; đánh giá E1/E2; xuất ONNX int8 → `models/v<n>/` trên Google Drive |
+| **Laptop** | Phát triển, khảo sát | Khảo sát dữ liệu (D0), viết code, kéo model từ Drive rồi `scp` lên VM. **Không cần bật** để app chạy |
+
+**Dùng lại từ track S:**
+- Nginx + bench-mode (S8);
+- Prometheus + cách đặt cảnh báo (S10);
+- phương pháp đo độ trễ của `bench.py` (S2–S4);
+- bảo mật VM (S5);
+- HTTPS và mở cho người dùng (S11).
+
+**Vòng dữ liệu:**
+- Log và feedback 👍/👎 kèm ảnh được người dùng cho phép → xuất định kỳ lên Drive.
+- Thành truy vấn khó cho E3 và dữ liệu cho lần fine-tune sau.
+
+## 8. Tài nguyên (đã đo 2026-12-14)
+
+- **VM:**
+  - 2 vCPU QEMU (AVX2), 26 GB disk trống.
+  - RAM: được cấp 4096 MiB nhưng có **virtio_balloon**; Linux chỉ thấy 2188–2523 MB, còn trống khoảng 820 MB.
+  - Ước tính FindIt dùng: model int8 284 MiB + vector catalog ≤ 200 MB + FastAPI khoảng 80 MB → **khoảng 560 MiB**. Vừa, nhưng sát.
+- **Colab:**
+  - 200 CU.
+  - Ước tính: embed 200 nghìn sản phẩm khoảng 2 CU; fine-tune khoảng 10–20 CU.
+  - **Trần cho Track D: 40 CU.**
+  - Mức CU/giờ thật kiểm tra trong bảng Resources của Colab.
+- **Laptop:** 12 CPU, 14 GiB RAM, 72 GB disk trống. GPU dành cho vLLM, không dùng cho FindIt.
+
+## 9. Rủi ro
+
+| Rủi ro | Xử lý |
+|---|---|
+| RAM VM bị balloon thu hồi thêm → OOM | Hỏi admin đặt mức tối thiểu ≥ 3 GiB. Cảnh báo Prometheus khi `MemAvailable` < 300 MB. Giảm catalog hoặc tắt Open WebUI nếu cần |
+| Link ảnh Amazon chết (catalog hoặc lúc hiển thị) | D0 đo tỉ lệ. Catalog chỉ giữ sản phẩm có ảnh tải được. FE có ảnh dự phòng |
+| Ảnh phụ không giống ảnh thật → E2 lạc quan giả | Lọc ảnh phụ ở D0. E3 (ảnh tự chụp) là thước đo thật |
+| Món người dùng chụp không có trong catalog (catalog cũ, 2023) | Định nghĩa thành công là "đúng loại", không phải "đúng món". UI nói rõ "sản phẩm tương tự" |
+| Giá lỗi thời (thời điểm crawl) | UI ghi "giá tham khảo"; ẩn khi rỗng |
+| License không rõ | Chỉ học tập, không thương mại, không phát tán dữ liệu |
+| Người lạ lạm dụng sau S11 | Basic Auth hoặc mã mời, `limit_req` của Nginx |
+
+## 10. Ngoài phạm vi
+
+- Không crawl web, không cập nhật catalog liên tục (catalog cố định theo phiên bản).
+- Không dùng cơ sở dữ liệu vector chuyên dụng (numpy là đủ cho ≤ 200 nghìn sản phẩm).
+- Không dùng LLM trong FindIt. (Ý tưởng sau này: tool tìm sản phẩm cho Open WebUI.)
+- Không làm app native. Web chạy trên điện thoại là đủ.
+- Không train từ đầu, không dùng model lớn hơn ViT-B/32 khi chưa chứng minh được là cần.
+
+## 11. Lộ trình
+
+| Phase | Làm gì | Xong khi |
+|---|---|---|
+| **D0** | Tải `meta_Electronics`. Đo: % có ảnh MAIN, % link sống (mẫu 1.000), % có giá, phân phối danh mục, ảnh phụ có chữ/sơ đồ. **Chốt catalog, cách rút gọn tiêu đề (E1), cách lọc ảnh phụ (E2); đóng băng E1/E2** | `docs/D0.md` đủ số; mục 4 hết *(chốt ở D0)* |
+| **D1** | Colab: embed catalog bằng CLIP v0, đo E1/E2 + baseline BM25. Chốt cách trộn điểm ảnh/chữ. Trả lời **Q1** | Bảng Recall@K; `models/v0/` trên Drive; số CU |
+| **D2** | **App v1 trên VM:** API + FE + SQLite + metric Prometheus, sau Nginx. Đo độ trễ và RAM, trả lời **Q4** | Bạn dùng được trên điện thoại qua `ssh -L`; đạt mục tiêu ở mục 6 |
+| **D3** | Colab: fine-tune → v1, so với v0 theo điều kiện deploy. Deploy hoặc giữ nguyên, có ghi lý do. Trả lời **Q2** | `models/v1/card.md` + quyết định; rollback thử được |
+| **D4** | Vận hành: job hằng đêm, backup, cảnh báo RAM/lỗi. Chụp E3 (~100 ảnh), chấm tay. Trả lời **Q3** | Success@5 trên E3; đồ thị chỉ số online |
+| **D5** | Người dùng thật (cần S11): HTTPS, mã mời, tick cho phép dùng ảnh, nút feedback. Xuất dữ liệu cho lần fine-tune sau | Có người ngoài bạn dùng; có dữ liệu feedback đầu tiên |
+
+## 12. Quy tắc
+
+- **E1/E2 đóng băng sau D0.** Chọn model và tham số trên tập val (tách riêng từ sản phẩm train). E1/E2/E3 chỉ dùng để báo cáo.
+- Mỗi phase có `docs/D<n>.md` với mục **Kết quả**, giống track S.
+- Số đo ghi kèm: commit, seed, phiên bản catalog, phiên bản model, máy chạy, số CU.
+- Code trong `ml/` (pipeline, notebook Colab) và `app/` (API + FE). Dữ liệu trong `ml/data/`, không vào git.
+- Claude viết code, đo đạc, vẽ biểu đồ. Bạn đọc hiểu, chạy, quyết định ở các điểm *(chốt ở Dx)*.
+
+## 13. Câu hỏi mở
+
+- [ ] Admin: mức balloon tối thiểu của test-vm? Có đặt cố định 4 GiB được không?
+- [ ] Admin: forward cổng 443 cho S11 (cần cho D5).
+- [ ] Colab: mức CU/giờ thật và hạn dùng của 200 CU.
+
+## 14. Nhật ký thay đổi
+
+- 2026-12-15: **Bản 2.** Đổi đề tài từ "phân loại danh mục cascade CLIP → LLM" sang **FindIt, tìm sản phẩm bằng ảnh/mô tả**, theo 4 tiêu chí: VM chạy liên tục, GPU Colab, app thật có FE/UX, dữ liệu như cũ. Bỏ cascade và quét τ (tham vọng quá, không tạo giá trị cho người dùng). Sau khi xem 5 mẫu: thêm bước lọc ảnh phụ và tập E3 ảnh tự chụp.
+- 2026-12-14: Bản 1, phân loại danh mục cascade (đã thay).

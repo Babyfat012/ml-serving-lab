@@ -98,6 +98,10 @@ S11 làm lúc nào cũng được sau S10, không chặn track Học.
 
 **Để sau (không bắt buộc):** nâng VM lên 8 GB + Grafana · LiteLLM chạy model dự phòng bằng CPU trên VM khi laptop tắt · tự viết kernel attention bằng Triton.
 
+### Track D: FindIt, tìm sản phẩm bằng ảnh/mô tả (ML Engineer)
+
+Đặc tả đầy đủ, dùng làm nguồn tham chiếu: [`ML-PROBLEM.md`](ML-PROBLEM.md). Web app chạy 24/7 trên VM (CLIP int8 + vector catalog Amazon Electronics). Embed và fine-tune trên Colab. Lộ trình D0–D5 nằm trong file đó.
+
 ## 3. Quy tắc
 
 - **Tự viết lõi, không làm lại cái đã có.** Chỉ tự viết: forward, KV cache, batching (H1–H8). `bench.py`, `plot.py` do Claude viết, bạn đọc hiểu và chạy. Phần còn lại dùng vLLM, llama.cpp, Open WebUI, Nginx, Prometheus.
@@ -153,6 +157,8 @@ File chỉ được tạo khi phase cần tới.
 
 ## 7. Nhật ký thay đổi
 
+- 2026-12-15: Track D đổi đề tài thành FindIt (tìm sản phẩm bằng ảnh/mô tả); xem `ML-PROBLEM.md` §14.
+- 2026-12-14: Thêm Track D (ML Engineer): phân loại sản phẩm Amazon Reviews 2023, cascade CLIP (VM) → LLM (laptop). Đặc tả trong `ML-PROBLEM.md`.
 - 2026-12-14: VM thật là `test-vm` 192.168.2.29, SSH cổng 1109, Ubuntu 24.04 (không phải 192.168.2.34).
 - 2026-12-14: Chốt SLO sau S4. `bench.py` gửi prompt bằng token id ngẫu nhiên (`--prompt-tokens`), thấp hơn TTFT thật khoảng 9 ms/request do bỏ qua bước tokenize. PDF ghi sai vài thông số máy: công suất GPU thật là 60 W (không phải 30 W), RAM 14 GiB (không phải 8 GB).
 - 2026-12-14: `bench.py`, `plot.py` chuyển sang Claude viết để đi nhanh hơn.
