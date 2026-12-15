@@ -1,10 +1,10 @@
-# Bài toán Track D: FindIt, tìm sản phẩm điện tử bằng ảnh chụp hoặc mô tả
+# Bài toán Track D: ml-serving-lab, tìm sản phẩm điện tử bằng ảnh chụp hoặc mô tả
 
 > **Đây là nguồn tham chiếu (source of truth) cho Track D.** Mọi bước trong lộ trình đều bám vào file này. Muốn đổi định nghĩa, metric hay ràng buộc nào: sửa file này trước, ghi vào **Nhật ký thay đổi**, rồi mới làm.
 >
 > Trạng thái: **bản 2 (2026-12-15)**. Các ô ghi *(chốt ở Dx)* là chỗ cố tình để trống, phải đo xong mới điền.
 >
-> Sơ đồ kiến trúc: [`docs/diagrams/findit-architecture.png`](docs/diagrams/findit-architecture.png)
+> Sơ đồ kiến trúc: [`docs/diagrams/architecture.png`](docs/diagrams/architecture.png)
 
 ## 1. Mục tiêu và tiêu chí chọn đề tài
 
@@ -19,7 +19,7 @@
 
 **Mức tham vọng:** vừa phải.
 - Một model (CLIP ViT-B/32), một chỗ ML rõ ràng (truy hồi theo vector), không có cascade.
-- Track LLM (S0–S11) chạy độc lập, không bắt buộc cho FindIt.
+- Track LLM (S0–S11) chạy độc lập, không bắt buộc cho ml-serving-lab.
 - **App dùng được trước khi train:** CLIP gốc chưa fine-tune đã tìm được. Fine-tune chỉ là bước cải thiện.
 
 ## 2. Phát biểu bài toán
@@ -53,12 +53,12 @@ Cách trộn điểm ảnh và điểm chữ của sản phẩm *(hệ số `a` 
 
 **Stack FE: Next.js (App Router) + TypeScript + Tailwind, build ở chế độ static export** (`output: 'export'`).
 - Build trên laptop ra thư mục `out/` (HTML/JS/CSS tĩnh), `scp` lên VM, Nginx phục vụ trực tiếp.
-- **Không chạy Node server (SSR) trên VM**: app không cần SEO hay render phía server, mọi dữ liệu đến từ API FindIt. Một Next.js server sẽ tốn thêm khoảng 100–200 MB RAM trên VM vốn đã chật (mục 8).
+- **Không chạy Node server (SSR) trên VM**: app không cần SEO hay render phía server, mọi dữ liệu đến từ API ml-serving-lab. Một Next.js server sẽ tốn thêm khoảng 100–200 MB RAM trên VM vốn đã chật (mục 8).
 - Lợi ích so với HTML + JS thuần: component, TypeScript, routing, dễ làm UX tốt (skeleton, trạng thái lỗi, responsive).
 - Icon và font đóng gói cùng app (`lucide-react`, `next/font`), không tải từ CDN lúc chạy.
 - **Thu nhỏ ảnh ngay trên điện thoại trước khi gửi** (cạnh dài ≤ 512 px, JPEG): khoảng 50 KB thay vì 3–12 MB ảnh gốc. Thiếu bước này thì riêng thời gian upload qua 4G đã vượt mục tiêu 2 s. API vẫn tự resize lại, không tin ảnh từ client.
 
-**Thiết kế gốc:** [`docs/design/findit-mockup.html`](docs/design/findit-mockup.html). Bản phác thảo bằng Google Stitch, đã sửa theo đặc tả này. Bảng màu, font và khoảng cách trong `tailwind.config` của mockup chép thẳng sang app. Xem trạng thái: thêm `?state=loading` hoặc `?state=error` vào URL.
+**Thiết kế gốc:** [`docs/design/mockup.html`](docs/design/mockup.html). Bản phác thảo bằng Google Stitch, đã sửa theo đặc tả này. Bảng màu, font và khoảng cách trong `tailwind.config` của mockup chép thẳng sang app. Xem trạng thái: thêm `?state=loading` hoặc `?state=error` vào URL.
 
 Những chỗ đã sửa so với bản Stitch:
 
@@ -109,11 +109,16 @@ Những chỗ đã sửa so với bản Stitch:
 **Nhìn thử 20.000 sản phẩm đầu file (2026-12-15; chưa phải mẫu ngẫu nhiên):**
 - `categories` không rỗng: **92.9%**.
 - Có ảnh `MAIN` + ít nhất 1 ảnh phụ: **84.1%**.
-- `price` rỗng: 3/5 mẫu xem tay → **phải đo tỉ lệ ở bước chuẩn bị dữ liệu**.
+- `price` rỗng: 3/5 mẫu xem tay.
 - **Ảnh phụ thường là ảnh chú thích, sơ đồ kích thước, có chữ**, không giống ảnh người dùng tự chụp. Ảnh `MAIN` đôi khi là ảnh ghép.
 
-**Catalog** *(chốt khi chuẩn bị dữ liệu)*:
-- **100–200 nghìn** sản phẩm Electronics có ảnh `MAIN` tải được và có tiêu đề.
+**Đo trên toàn bộ file (2026-12-15, chi tiết ở [`docs/data-prep.md`](docs/data-prep.md)):**
+- 1 610 012 sản phẩm. Có MAIN + tiêu đề 99.9%. Có giá **32.7%**. Có danh mục 92.0%.
+- Link ảnh MAIN còn sống: **1 000/1 000** (mẫu ngẫu nhiên, seed 0).
+- Ảnh phụ: **45%** là infographic (200 ảnh gán nhãn tay).
+
+**Catalog** (đã chốt):
+- **200 000** sản phẩm có ảnh `MAIN` và tiêu đề, sắp theo `rating_number` giảm dần (sản phẩm cuối có 148 đánh giá). 51.4% có giá. `id` = vị trí trong index. 500 nghìn nếu VM được nâng x2 (`build_eval_sets.py --size 500000`).
 - Giới hạn bởi RAM VM: mỗi sản phẩm có **2 vector** (ảnh + tiêu đề). Lưu bằng **faiss int8 (SQ8)**: 200 nghìn × 1024 byte ≈ **196 MiB**. (Đo 2026-12-15: numpy fp32 tốn 782 MiB, quá RAM; numpy fp16 mất 339 ms/truy vấn, quá chậm.)
 - Ưu tiên sản phẩm có nhiều đánh giá (là hàng người ta thật sự mua).
 
@@ -121,8 +126,8 @@ Những chỗ đã sửa so với bản Stitch:
 
 | Tập | Truy vấn | Đáp án | Đo cái gì |
 |---|---|---|---|
-| **E1: chữ → sản phẩm** | Tiêu đề rút gọn của sản phẩm (bỏ thương hiệu và mã model) *(cách rút gọn chốt ở bước chuẩn bị dữ liệu)* | Đúng sản phẩm đó | Tìm bằng mô tả |
-| **E2: ảnh → sản phẩm** | Một ảnh phụ **đã lọc**, bỏ ảnh sơ đồ/nhiều chữ *(cách lọc chốt ở bước chuẩn bị dữ liệu)*. Ảnh truy vấn không nằm trong index | Đúng sản phẩm đó | Tìm bằng ảnh, trong điều kiện ảnh đẹp |
+| **E1: chữ → sản phẩm** | Tiêu đề rút gọn của sản phẩm (bỏ thương hiệu và mã model) (bỏ `store`, bỏ token vừa có chữ vừa có số, giữ 8 từ đầu, bỏ từ nối ở cuối; 2 000 câu) | Đúng sản phẩm đó | Tìm bằng mô tả |
+| **E2: ảnh → sản phẩm** | Một ảnh phụ **đã lọc**, bỏ ảnh sơ đồ/nhiều chữ (linear probe trên vector CLIP, ngưỡng 0.998; 2 000 ảnh, kiểm tay 200 ảnh còn 2% infographic). Ảnh truy vấn không nằm trong index | Đúng sản phẩm đó | Tìm bằng ảnh, trong điều kiện ảnh đẹp |
 | **E3: ảnh thật** | **~100 ảnh tự chụp** đồ điện tử thật bằng điện thoại | Người chấm tay: top-5 có món **đúng loại** không | Khoảng cách giữa ảnh studio và ảnh thật (Q3) |
 
 **Chia cho fine-tune:**
@@ -181,11 +186,11 @@ Những chỗ đã sửa so với bản Stitch:
 
 ## 7. Kiến trúc
 
-Sơ đồ: [`docs/diagrams/findit-architecture.png`](docs/diagrams/findit-architecture.png)
+Sơ đồ: [`docs/diagrams/architecture.png`](docs/diagrams/architecture.png)
 
 | Máy | Vai trò | Chạy gì |
 |---|---|---|
-| **VM test-vm** (luôn bật) | Phục vụ người dùng | Nginx (S8, đã có) → **web Next.js (static export)** + **API FindIt** (FastAPI + onnxruntime + **faiss-cpu SQ8**, tra thông tin sản phẩm trong `catalog.db`). **SQLite** (log truy vấn, click, feedback). **Job hằng đêm** (systemd timer): chỉ số online, backup SQLite, xóa ảnh quá 30 ngày. **Prometheus** (S10, đã có): độ trễ, lỗi, RAM của API + cảnh báo |
+| **VM test-vm** (luôn bật) | Phục vụ người dùng | Nginx (S8, đã có) → **web Next.js (static export)** + **API ml-serving-lab** (FastAPI + onnxruntime + **faiss-cpu SQ8**, tra thông tin sản phẩm trong `catalog.db`). **SQLite** (log truy vấn, click, feedback). **Job hằng đêm** (systemd timer): chỉ số online, backup SQLite, xóa ảnh quá 30 ngày. **Prometheus** (S10, đã có): độ trễ, lỗi, RAM của API + cảnh báo |
 | **Colab Pro** | Mọi việc cần GPU | Tải ảnh → embed catalog; fine-tune; đánh giá E1/E2; xuất ONNX int8 → `models/v<n>/` trên Google Drive |
 | **Laptop** | Phát triển, khảo sát | Khảo sát dữ liệu, viết code, **build FE** (`next build`), kéo model từ Drive rồi `scp` FE + model lên VM. **Không cần bật** để app chạy |
 
@@ -205,8 +210,8 @@ Sơ đồ: [`docs/diagrams/findit-architecture.png`](docs/diagrams/findit-archit
 - **VM:**
   - 2 vCPU QEMU (AVX2), 26 GB disk trống.
   - RAM: được cấp 4096 MiB nhưng có **virtio_balloon**; Linux chỉ thấy 2188–2523 MB, còn trống khoảng 820 MB.
-  - Ước tính FindIt dùng: model int8 284 MiB + vector catalog SQ8 ≤ 196 MiB + FastAPI khoảng 80 MB → **khoảng 560 MiB**. Vừa, nhưng sát.
-  - **Đo lại 2026-12-15:** Linux chỉ còn thấy **2050 MB**, trống **687 MB** (balloon thu thêm). Open WebUI chiếm khoảng 680 MB, Prometheus ×2 khoảng 145 MB, enodia 62 MB, dockerd 54 MB. Thêm FindIt 560 MiB thì chỉ còn khoảng 100 MB, **dưới ngưỡng cảnh báo 300 MB** → hiện tại **chưa đủ chỗ** cho cả Open WebUI lẫn FindIt. Phải chốt một trong ba trước bước dựng app: admin đặt mức balloon tối thiểu, hoặc chỉ bật Open WebUI khi cần, hoặc giảm catalog/model.
+  - Ước tính ml-serving-lab dùng: model int8 284 MiB + vector catalog SQ8 ≤ 196 MiB + FastAPI khoảng 80 MB → **khoảng 560 MiB**. Vừa, nhưng sát.
+  - **Đo lại 2026-12-15:** Linux chỉ còn thấy **2050 MB**, trống **687 MB** (balloon thu thêm). Open WebUI chiếm khoảng 680 MB, Prometheus ×2 khoảng 145 MB, enodia 62 MB, dockerd 54 MB. Thêm ml-serving-lab 560 MiB thì chỉ còn khoảng 100 MB, **dưới ngưỡng cảnh báo 300 MB** → hiện tại **chưa đủ chỗ** cho cả Open WebUI lẫn ml-serving-lab. Phải chốt một trong ba trước bước dựng app: admin đặt mức balloon tối thiểu, hoặc chỉ bật Open WebUI khi cần, hoặc giảm catalog/model.
 - **Colab:**
   - 200 CU.
   - Ước tính: embed 200 nghìn sản phẩm khoảng 2 CU; fine-tune khoảng 10–20 CU.
@@ -214,13 +219,13 @@ Sơ đồ: [`docs/diagrams/findit-architecture.png`](docs/diagrams/findit-archit
   - Mức CU/giờ thật kiểm tra trong bảng Resources của Colab.
   - Tải và resize ảnh làm trên **runtime CPU** (hoặc laptop), không làm trên runtime GPU: việc này chờ mạng là chính, chạy trên GPU chỉ phí CU. GPU chỉ bật lúc embed và fine-tune.
   - Cache ảnh 224 px trên Google Drive: 200 nghìn ảnh khoảng 3 GB. Drive miễn phí có 15 GB, nên catalog lớn hơn khoảng 800 nghìn món thì không cache hết được.
-- **Laptop:** 12 CPU, 14 GiB RAM, 72 GB disk trống. GPU dành cho vLLM, không dùng cho FindIt.
+- **Laptop:** 12 CPU, 14 GiB RAM, 72 GB disk trống. GPU dành cho vLLM, không dùng cho ml-serving-lab.
 
 **Kịch bản VM x2 (4 vCPU, 8 GiB):** kiến trúc giữ nguyên, chỉ đổi tham số.
 
 | Tham số | Hiện tại (2 vCPU, ~2 GB thấy được) | VM x2 |
 |---|---|---|
-| Chạy chung Open WebUI + FindIt + Prometheus | ❌ Thiếu khoảng 200 MB so với ngưỡng an toàn | ✅ Dư vài GB |
+| Chạy chung Open WebUI + ml-serving-lab + Prometheus | ❌ Thiếu khoảng 200 MB so với ngưỡng an toàn | ✅ Dư vài GB |
 | Catalog | ≤ 200 nghìn | **500 nghìn** (index SQ8 khoảng 0.5 GB). Trần thật nằm ở Colab/Drive (tải ảnh, cache), không phải ở VM |
 | Model trên VM | CLIP B/32 int8 (Q4 phải trả lời) | Được chọn fp32 (đỉnh khoảng 766 MiB) nếu int8 mất chất lượng. Có thể thử model lớn hơn (ví dụ ViT-B/16) cho truy vấn, *đo ở bước baseline* |
 | Nhiều người dùng cùng lúc | Khoảng 1–2 truy vấn ảnh song song | Khoảng 2–4. Một process, chạy song song bằng thread, không nhân bản model |
@@ -244,7 +249,7 @@ Sơ đồ: [`docs/diagrams/findit-architecture.png`](docs/diagrams/findit-archit
 
 - Không crawl web, không cập nhật catalog liên tục (catalog cố định theo phiên bản).
 - Không dùng vector DB server (Qdrant, Milvus…). **faiss-cpu** chạy ngay trong process API là đủ cho ≤ 200 nghìn sản phẩm: 8.3 ms/truy vấn trên laptop với 2 luồng.
-- Không dùng LLM trong FindIt. (Ý tưởng sau này: tool tìm sản phẩm cho Open WebUI.)
+- Không dùng LLM trong ml-serving-lab. (Ý tưởng sau này: tool tìm sản phẩm cho Open WebUI.)
 - Không làm app native. Web chạy trên điện thoại là đủ.
 - Không chạy Next.js ở chế độ server (SSR) trên VM.
 - Không train từ đầu, không dùng model lớn hơn ViT-B/32 khi chưa chứng minh được là cần.
@@ -274,16 +279,18 @@ Sơ đồ: [`docs/diagrams/findit-architecture.png`](docs/diagrams/findit-archit
 - [ ] Admin: mức balloon tối thiểu của test-vm? Có đặt cố định 4 GiB được không?
 - [ ] Admin: forward cổng 443 cho S11 (cần cho bước mở cho người dùng).
 - [ ] Colab: mức CU/giờ thật và hạn dùng của 200 CU.
-- [ ] Route Nginx cho FindIt: Open WebUI đang chiếm `/` → subpath `/findit/` (Next `basePath`) hay tên miền/cổng riêng? Chốt ở bước dựng app.
+- [ ] Route Nginx cho ml-serving-lab: Open WebUI đang chiếm `/` → subpath `/ml-serving-lab/` (Next `basePath`) hay tên miền/cổng riêng? Chốt ở bước dựng app.
 - [ ] Google Drive còn trống ≥ 5 GB (cache ảnh + model)?
 
 ## 14. Nhật ký thay đổi
 
+- 2026-12-15: Bỏ tên riêng "FindIt", app gọi là **ml-serving-lab** (trùng tên repo). Đổi tên file `findit-architecture.*` → `architecture.*`, `findit-mockup.html` → `mockup.html`; subpath Nginx dự kiến `/ml-serving-lab/`.
+- 2026-12-15: Chốt dữ liệu: catalog 200 000 sản phẩm theo số đánh giá; E1 rút gọn tiêu đề; E2 lọc ảnh phụ bằng linear probe (AUC 0.955 so với zero-shot 0.861), ngưỡng 0.998; chia train 194 000 / val 2 000 / test 4 000. Thêm số đo toàn bộ file vào mục 4.
 - 2026-12-15: Bỏ mã bước (D0…D6, D0.1…) trong mọi doc của Track D, gọi bằng tên bước: chuẩn bị dữ liệu, baseline, dựng app, fine-tune, vận hành, mở cho người dùng, tìm ảnh + chữ.
 - 2026-12-15: Sắp xếp lại repo: file này đổi tên từ `ML-PROBLEM.md` thành `ml-serving/SPEC.md`. Mọi thứ của Track D chuyển vào `ml-serving/` (`PLAN.md`, `scripts/`, `data/`, `docs/`); `ml/README.md` thành `docs/search.md`. Nội dung đặc tả không đổi.
-- 2026-12-15: Rà soát tài nguyên: VM chỉ còn thấy 2050 MB, trống 687 MB, không đủ chạy chung Open WebUI + FindIt. Thêm kịch bản VM x2. Thu nhỏ ảnh trên điện thoại trước khi upload. Tải ảnh trên runtime CPU. Lọc xong thiếu kết quả thì tìm lại với top-2000.
-- 2026-12-15: Thêm thiết kế gốc `docs/design/findit-mockup.html` (Google Stitch, đã sửa: bỏ "% match", mỗi lần một loại truy vấn, link Amazon, mở camera, ô tick cho phép giữ ảnh, sản phẩm thiếu giá, trạng thái đang tải/lỗi). Thêm `catalog.db` vào `models/v<n>/`. Thêm bước mở rộng: tìm bằng ảnh + chữ cùng lúc. Ô "Amazon image CDN" trong sơ đồ đổi thành "Product image URLs": dataset chỉ có link ảnh.
+- 2026-12-15: Rà soát tài nguyên: VM chỉ còn thấy 2050 MB, trống 687 MB, không đủ chạy chung Open WebUI + ml-serving-lab. Thêm kịch bản VM x2. Thu nhỏ ảnh trên điện thoại trước khi upload. Tải ảnh trên runtime CPU. Lọc xong thiếu kết quả thì tìm lại với top-2000.
+- 2026-12-15: Thêm thiết kế gốc `docs/design/mockup.html` (Google Stitch, đã sửa: bỏ "% match", mỗi lần một loại truy vấn, link Amazon, mở camera, ô tick cho phép giữ ảnh, sản phẩm thiếu giá, trạng thái đang tải/lỗi). Thêm `catalog.db` vào `models/v<n>/`. Thêm bước mở rộng: tìm bằng ảnh + chữ cùng lúc. Ô "Amazon image CDN" trong sơ đồ đổi thành "Product image URLs": dataset chỉ có link ảnh.
 - 2026-12-15: Sửa ước tính RAM: mỗi sản phẩm có 2 vector, không phải 1. Đo thì thấy numpy fp32 tốn 782 MiB, numpy fp16 chậm 339 ms → chuyển sang **faiss SQ8** (196 MiB, 8.3 ms). Ghép 2 vector thành 1 vector 1024 chiều để trộn điểm chính xác bằng một index (xem `docs/search.md`).
-- 2026-12-15: FE đổi từ HTML + JS thuần sang **Next.js static export** (UX tốt hơn, không tốn RAM VM). Prometheus chỉ lo số đo vận hành (độ trễ, lỗi, RAM, cảnh báo); chỉ số online (CTR, tỉ lệ like) tính từ SQLite, không đẩy vào Prometheus. Sơ đồ bỏ ô Track S (không liên quan FindIt).
-- 2026-12-15: **Bản 2.** Đổi đề tài từ "phân loại danh mục cascade CLIP → LLM" sang **FindIt, tìm sản phẩm bằng ảnh/mô tả**, theo 4 tiêu chí: VM chạy liên tục, GPU Colab, app thật có FE/UX, dữ liệu như cũ. Bỏ cascade và quét τ (tham vọng quá, không tạo giá trị cho người dùng). Sau khi xem 5 mẫu: thêm bước lọc ảnh phụ và tập E3 ảnh tự chụp.
+- 2026-12-15: FE đổi từ HTML + JS thuần sang **Next.js static export** (UX tốt hơn, không tốn RAM VM). Prometheus chỉ lo số đo vận hành (độ trễ, lỗi, RAM, cảnh báo); chỉ số online (CTR, tỉ lệ like) tính từ SQLite, không đẩy vào Prometheus. Sơ đồ bỏ ô Track S (không liên quan ml-serving-lab).
+- 2026-12-15: **Bản 2.** Đổi đề tài từ "phân loại danh mục cascade CLIP → LLM" sang **ml-serving-lab, tìm sản phẩm bằng ảnh/mô tả**, theo 4 tiêu chí: VM chạy liên tục, GPU Colab, app thật có FE/UX, dữ liệu như cũ. Bỏ cascade và quét τ (tham vọng quá, không tạo giá trị cho người dùng). Sau khi xem 5 mẫu: thêm bước lọc ảnh phụ và tập E3 ảnh tự chụp.
 - 2026-12-14: Bản 1, phân loại danh mục cascade (đã thay).

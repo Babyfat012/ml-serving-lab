@@ -28,7 +28,7 @@ PAGE = """<!DOCTYPE html><meta charset="utf-8"><title>Gán nhãn ảnh phụ</ti
 <button onclick="go(-1)">← trước</button> <button onclick="go(1)">sau →</button>
 <button onclick="dl()">Tải labels.csv</button>
 <script>
-const items = ITEMS, K = 'findit_labels', L = JSON.parse(localStorage[K] || '{}');
+const items = ITEMS, K = 'msl_labels', L = JSON.parse(localStorage[K] || '{}');
 let i = items.findIndex(x => !L[x.file]); if (i < 0) i = 0;
 function show() {
   const x = items[i]; im.src = 'img/' + x.file;

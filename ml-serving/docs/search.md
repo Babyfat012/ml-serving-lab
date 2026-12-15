@@ -1,4 +1,4 @@
-# FindIt: cách tìm kiếm, tuning và đánh giá
+# ml-serving-lab: cách tìm kiếm, tuning và đánh giá
 
 Đặc tả và các quyết định nằm ở [`SPEC.md`](../SPEC.md). File này giải thích **cách hệ thống hoạt động**. Những ô ghi *(chốt ở Dx)* sẽ điền bằng số đo.
 

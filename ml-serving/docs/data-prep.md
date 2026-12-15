@@ -85,25 +85,35 @@ uv run python ml-serving/scripts/label_images.py score     # CLIP ViT-B/32 trên
 
 **Xong khi:** có quy tắc lọc, kèm precision/recall đo trên 200 nhãn.
 
-## Chốt catalog
+## Chốt catalog, E1, E2, chia tập
+
+Một script làm cả bốn việc dưới đây, cùng một seed, chạy lại ra đúng các file như cũ (khoảng 7 phút, phần lâu nhất là tải và nhúng 12.000 ảnh phụ):
+
+```bash
+uv run python ml-serving/scripts/build_eval_sets.py            # catalog, E1, E2, splits.json + trang kiểm E2
+xdg-open ml-serving/data/e2_audit/index.html                   # kiểm 200 ảnh E2 ngẫu nhiên, lưu labels.csv vào e2_audit/
+uv run python ml-serving/scripts/build_eval_sets.py --audit    # tỉ lệ infographic còn sót + khoảng tin cậy
+```
+
+### Catalog
 
 Điều kiện chọn sản phẩm: có MAIN còn sống, có tiêu đề. Sắp theo `rating_number` giảm dần, lấy **200 nghìn** (500 nghìn nếu VM được nâng x2). Đánh `id` từ 0 theo thứ tự đó.
 
 **Xong khi:** có `catalog.parquet`, kèm thống kê phân bố danh mục của catalog.
 
-## E1, chữ → sản phẩm
+### E1, chữ → sản phẩm
 
-Rút gọn tiêu đề thành câu truy vấn: bỏ tên thương hiệu (`store`), bỏ các token vừa có chữ vừa có số (mã model), giữ khoảng 8 từ đầu. Chọn khoảng 2.000 sản phẩm trong catalog.
+Rút gọn tiêu đề thành câu truy vấn: bỏ tên thương hiệu (`store`), bỏ các token vừa có chữ vừa có số (mã model), giữ số đơn thuần ("32 inch"), giữ 8 từ đầu rồi bỏ từ nối ở cuối ("for", "with", "to"…). Câu dưới 3 từ thì không lấy. Chọn 2.000 sản phẩm trong catalog, không trùng E2.
 
 **Xong khi:** có `e1.parquet`. Đọc tay 20 dòng ngẫu nhiên để chắc câu truy vấn trông giống câu người ta gõ.
 
-## E2, ảnh → sản phẩm
+### E2, ảnh → sản phẩm
 
-Chọn khoảng 2.000 sản phẩm trong catalog có ảnh phụ qua được bộ lọc ảnh phụ ở trên. Với mỗi sản phẩm, lấy một ảnh phụ làm truy vấn. Ảnh truy vấn không được đưa vào index.
+Lấy ngẫu nhiên 12.000 sản phẩm trong catalog có ảnh phụ, mỗi sản phẩm một ảnh phụ ngẫu nhiên. Chấm bằng linear probe, giữ ảnh có điểm ≥ **0.998**, rồi lấy ngẫu nhiên 2.000. Ảnh truy vấn không được đưa vào index (index chỉ dùng ảnh MAIN và tiêu đề).
 
-**Xong khi:** có `e2.parquet`.
+**Xong khi:** có `e2.parquet`, và đã kiểm 200 ảnh ngẫu nhiên để đo tỉ lệ infographic còn sót.
 
-## Chia tập và đóng băng
+### Chia tập và đóng băng
 
 Chia theo `parent_asin`, seed cố định:
 - **test** = mọi sản phẩm thuộc E1 hoặc E2;
@@ -200,8 +210,49 @@ So với zero-shot: cùng precision khoảng 0.92 thì probe giữ được 85% 
 
 Probe train lại trên cả 200 nhãn lưu ở `ml-serving/data/labels/probe.pt`. Chi tiết từng ảnh: `ml-serving/data/labels/scores.csv`.
 
+### Catalog, E1, E2, chia tập
+
+`build_eval_sets.py`, seed 0, ngưỡng probe 0.998.
+
+| File | Nội dung | sha256 |
+|---|---|---|
+| `catalog.parquet` (36.9 MB) | 200 000 sản phẩm | `9e8da2de07271294e08f49b75c66af40cffcba688dbed34fd931fe26d8b368ac` |
+| `e1.parquet` | 2 000 truy vấn chữ | `aefd1b04aa87293b6abc07c4cd356c2cb1ae3bf9474181df0e86fc5a168e268b` |
+| `e2.parquet` | 2 000 truy vấn ảnh | `f78d7cdca824e5b9b1b612aef4757b5d97753da113b23791717c1f70af4bae5f` |
+| `splits.json` | train 194 000 · val 2 000 · test 4 000 | `f28243d98b7c07bc12722bbc15fd3c2a2da215d5c8e4fae4107bba1e68080d4e` |
+
+**Catalog:**
+- Sản phẩm cuối có 148 đánh giá, trung vị 371.
+- 51.4% có giá (cả dataset chỉ 32.7%: hàng bán chạy hay có giá hơn).
+- 92.8% có ít nhất 1 ảnh phụ.
+- 152 danh mục cấp 2, 4.1% không có danh mục cấp 2.
+- Danh mục lớn nhất: Computers & Accessories 44.4%, Camera & Photo 12.3%, Headphones, Earbuds & Accessories 10.1%, Television & Video 7.6%.
+
+**E1:**
+- Truy vấn dài 3–8 từ, trung bình 7.6.
+- Phân bố danh mục khớp catalog (lệch tối đa 0.7 điểm %).
+- Đọc tay 20 câu ngẫu nhiên: phần lớn giống câu người ta gõ, ví dụ "Wireless Over-Ear Headphones Black", "Magnetic Cable Holders 3 PCS Premium Cable Clips".
+- **Hạn chế:** chỉ bỏ được thương hiệu trùng với `store`. Tên dòng sản phẩm vẫn còn (SuperNOVA, IdeaPad, eufyCam, SportWatch), nên E1 dễ hơn câu của người không biết tên sản phẩm.
+
+**E2:**
+- 2 262/12 000 ảnh phụ qua ngưỡng 0.998 (18.9%).
+- Phân bố danh mục gần catalog (lệch tối đa 2.2 điểm %: Camera & Photo 10.1% so với 12.3%, Television & Video 9.6% so với 7.6%).
+- **Kiểm 200 ảnh E2 ngẫu nhiên**, hai người kiểm độc lập:
+
+| Người kiểm | File | Infographic còn sót | Khoảng tin cậy 95% |
+|---|---|---|---|
+| Người dùng | `e2_audit/labels.csv` | **4/200 = 2.0%** | 0.8–5.0% |
+| Claude | `e2_audit/labels_claude.csv` | 8/200 = 4.0% | 2.0–7.7% |
+
+  - Hai bên đồng ý 196/200 ảnh (98%). Cả 4 ảnh người dùng chấm `other` thì Claude cũng chấm `other`: chữ mô tả chèn vào ảnh, đường đo kích thước.
+  - 4 ảnh lệch, Claude chấm `other` còn người dùng chấm `photo`: chữ quảng cáo nhỏ kèm hình ghép lớp, dòng chú thích kèm mũi tên, logo chèn đè lên ảnh, ảnh ghép 9 màu sản phẩm. Đây là các ca ranh giới; Claude áp quy tắc chặt hơn.
+  - Lấy con số của người dùng làm chính: **khoảng 2–4% infographic còn sót**, đạt mức đặt ra trước đó (≤ khoảng 3%). Giữ nguyên E2.
+
+**Chia tập:** E1 và E2 không trùng sản phẩm. test = 4 000 sản phẩm của E1 ∪ E2; val = 2 000 sản phẩm khác; train = 194 000 còn lại. `splits.json` ghi danh sách `parent_asin` của val và test; train là phần còn lại của catalog.
+
 ### Hệ quả cho các bước sau
 
 - Catalog 200 nghìn chỉ cần lấy theo `rating_number` (sản phẩm cuối có 148 đánh giá). Ảnh MAIN và tiêu đề gần như luôn có.
+- E2 có khoảng 2–4% câu hỏi là infographic. Khi so hai model chênh nhau ít hơn vài điểm Recall trên E2, cần xem thêm E3 (ảnh tự chụp) trước khi kết luận.
 - Chỉ 1/3 sản phẩm có giá → lọc theo khoảng giá sẽ loại phần lớn kết quả. Giữ đúng đặc tả: lọc "Any" vẫn hiện sản phẩm thiếu giá.
-- Catalog lệch về phụ kiện máy tính (40% danh mục cấp 2). Cần xem phân bố của chính 200 nghìn sản phẩm khi chốt catalog.
+- Catalog lệch về phụ kiện máy tính (44.4% danh mục cấp 2). Khi báo cáo Recall nên tách theo danh mục, để con số không chỉ phản ánh nhóm này.

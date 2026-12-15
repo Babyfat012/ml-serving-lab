@@ -1,4 +1,4 @@
-# Track D: FindIt, kế hoạch cuối cùng và bàn giao
+# Track D: ml-serving-lab, kế hoạch cuối cùng và bàn giao
 
 > Cập nhật 2026-12-15. File này để **bắt đầu một session mới mà không cần đọc lại lịch sử chat**.
 > Nguồn chuẩn của bài toán: [`SPEC.md`](SPEC.md). Nếu hai file mâu thuẫn, `SPEC.md` thắng; sửa file này cho khớp.
@@ -9,12 +9,12 @@
 
 | File | Nội dung |
 |---|---|
-| `SPEC.md` | Đặc tả FindIt (nguồn chuẩn): bài toán, UX, dữ liệu, model, metric, kiến trúc, tài nguyên, rủi ro, lộ trình từng bước |
+| `SPEC.md` | Đặc tả ml-serving-lab (nguồn chuẩn): bài toán, UX, dữ liệu, model, metric, kiến trúc, tài nguyên, rủi ro, lộ trình từng bước |
 | `docs/search.md` | Cách tìm kiếm hoạt động: embedding, công thức trộn điểm, chọn hệ số `a`, faiss SQ8, metric, fine-tune, điều kiện deploy. Viết bằng lời, không LaTeX |
-| `docs/diagrams/findit-architecture.html` → `.png` | Sơ đồ kiến trúc (lệnh render ở đầu file html). Logo trong `docs/diagrams/logos/` |
-| `docs/design/findit-mockup.html` | Thiết kế FE gốc (Google Stitch, đã sửa). 6 sản phẩm thật, ảnh lấy từ link Amazon. Xem trạng thái: `?state=loading`, `?state=error` |
+| `docs/diagrams/architecture.html` → `.png` | Sơ đồ kiến trúc (lệnh render ở đầu file html). Logo trong `docs/diagrams/logos/` |
+| `docs/design/mockup.html` | Thiết kế FE gốc (Google Stitch, đã sửa). 6 sản phẩm thật, ảnh lấy từ link Amazon. Xem trạng thái: `?state=loading`, `?state=error` |
 | `docs/data-prep.md` | Hướng dẫn và kết quả bước chuẩn bị dữ liệu (khảo sát, catalog, tập đánh giá). Doc và script đặt tên theo nội dung, không dùng mã bước |
-| `scripts/` | Script Python, đặt tên theo việc nó làm (`survey_meta.py`, `check_image_links.py`, `label_images.py`) |
+| `scripts/` | Script Python, đặt tên theo việc nó làm (`survey_meta.py`, `check_image_links.py`, `label_images.py`, `build_eval_sets.py`) |
 | `../llm-serving/PLAN.md` | Kế hoạch Track S |
 | `../deploy/` | Cấu hình VM, dùng chung với Track S: nginx, bench-mode, docker-compose (Open WebUI + Prometheus), alerts |
 | `data/` | Dữ liệu tải về. **Không vào git** (đã có trong `.gitignore`) |
@@ -29,7 +29,7 @@
 - **Ảnh:** dataset chỉ có link. Hiển thị bằng link Amazon gốc. Colab tải ảnh một lần, cache 224 px thành shard WebDataset trên Drive. Không dùng object storage.
 - **FE:** theo mockup. Mỗi lần chỉ một loại truy vấn (ảnh **hoặc** chữ). Không hiện "% match". Thu nhỏ ảnh ≤ 512 px trên điện thoại trước khi upload.
 - **Deploy:** đổi symlink `models/current → v<n>/`. Điều kiện deploy: Recall@10 trên E2 tăng (cận dưới bootstrap CI > 0), E1 không giảm quá 1 điểm, độ trễ và RAM đạt mục tiêu.
-- **Đã loại:** độc tính bình luận YouTube, dự đoán YouTube, OCR hóa đơn, phân loại sản phẩm CLIP→LLM, vLLM trong FindIt, vector DB server, Next.js SSR, MinIO/object storage, Grafana/Alertmanager.
+- **Đã loại:** độc tính bình luận YouTube, dự đoán YouTube, OCR hóa đơn, phân loại sản phẩm CLIP→LLM, vLLM trong ml-serving-lab, vector DB server, Next.js SSR, MinIO/object storage, Grafana/Alertmanager.
 
 ## 3. Kế hoạch
 
@@ -66,8 +66,8 @@ Ký hiệu nơi chạy: 💻 laptop · ☁️ Colab · 🖥️ VM.
   - `GET /metrics`.
   
   onnxruntime 2 luồng, một process. Lọc xong còn dưới 20 kết quả thì tìm lại với top-2000.
-- FE Next.js static export, dựng theo `docs/design/findit-mockup.html`. Build trên laptop, `scp` lên VM.
-- Nginx: thêm route cho FindIt (xem câu hỏi mở 4), Prometheus scrape API.
+- FE Next.js static export, dựng theo `docs/design/mockup.html`. Build trên laptop, `scp` lên VM.
+- Nginx: thêm route cho ml-serving-lab (xem câu hỏi mở 4), Prometheus scrape API.
 - Đo độ trễ p95 và RAM đỉnh theo cách của `bench.py`. Trả lời **Q4** (int8 so với fp32 trên E1/E2).
 
 ### Fine-tune → v1 ☁️ (10–20 CU)
@@ -89,7 +89,7 @@ Cộng vector ảnh và vector chữ (có trọng số), chuẩn hóa lại. C�
 1. Admin: balloon và tài nguyên mới. Khi xong: đo lại `free -m`, `nproc`, cập nhật mục 8 của `SPEC.md`, chốt catalog 200 nghìn hay 500 nghìn.
 2. Admin: forward cổng 443 (cho S11 và bước mở cho người dùng).
 3. Colab: mức CU/giờ thật và hạn dùng của 200 CU.
-4. **Route Nginx cho FindIt:** Open WebUI đang chiếm `/`. Chọn subpath `/findit/` (Next `basePath`) hay một tên miền hoặc cổng riêng → chốt ở bước dựng app.
+4. **Route Nginx cho ml-serving-lab:** Open WebUI đang chiếm `/`. Chọn subpath `/ml-serving-lab/` (Next `basePath`) hay một tên miền hoặc cổng riêng → chốt ở bước dựng app.
 5. Drive còn trống bao nhiêu? (Cần ≥ 5 GB cho cache ảnh + model.)
 
 ## 5. Cách làm việc (cho session mới)

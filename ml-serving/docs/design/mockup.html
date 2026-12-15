@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<!-- FindIt reference design (Google Stitch sketch, edited per ml-serving/SPEC.md §3).
+<!-- ml-serving-lab reference design (Google Stitch sketch, edited per ml-serving/SPEC.md §3).
      Static mockup: 6 real products from Amazon Reviews 2023 (meta_Electronics), images hotlinked from m.media-amazon.com as in the real app. Demo states: ?state=loading | ?state=error -->
 <html lang="en"><head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>FindIt — Visual &amp; Text Search</title>
+  <title>ml-serving-lab — Visual &amp; Text Search</title>
   <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
   <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
 globalThis.tailwind = globalThis.tailwind || {};
@@ -172,7 +172,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span class="material-symbols-outlined text-[20px]" aria-hidden="true">center_focus_strong</span>
             </span>
             <div class="flex flex-col">
-              <span class="font-headline text-headline-md text-light-on-surface leading-none" data-design-text-token="headline-md">FindIt</span>
+              <span class="font-headline text-headline-md text-light-on-surface leading-none" data-design-text-token="headline-md">ml-serving-lab</span>
               <span class="font-mono text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Amazon Electronics</span>
             </div>
           </a>
@@ -575,7 +575,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       </label>
       <label class="flex items-start gap-gutter-sm cursor-pointer">
         <input id="photo-consent" type="checkbox" class="mt-0.5 rounded border-light-outline text-light-primary focus:ring-light-primary">
-        <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Allow FindIt to keep this photo (224&nbsp;px, 30 days) to improve search. Off by default.</span>
+        <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Allow ml-serving-lab to keep this photo (224&nbsp;px, 30 days) to improve search. Off by default.</span>
       </label>
     </div>
   </div>

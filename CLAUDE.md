@@ -2,7 +2,7 @@
 
 Hai track:
 - **Track S**: serving LLM (vLLM trên laptop, VM `test-vm` chạy Open WebUI + Nginx + Prometheus). Thư mục `llm-serving/`: `PLAN.md`, `docs/S*.md`.
-- **Track D**: FindIt, tìm sản phẩm Amazon Electronics bằng ảnh hoặc chữ (ML Engineer). Thư mục `ml-serving/`. Nguồn chuẩn: `ml-serving/SPEC.md`. **Kế hoạch và bàn giao: `ml-serving/PLAN.md`** (đọc file này trước khi làm Track D).
+- **Track D**: ml-serving-lab, tìm sản phẩm Amazon Electronics bằng ảnh hoặc chữ (ML Engineer). Thư mục `ml-serving/`. Nguồn chuẩn: `ml-serving/SPEC.md`. **Kế hoạch và bàn giao: `ml-serving/PLAN.md`** (đọc file này trước khi làm Track D).
 
 Quy tắc:
 - Tiếng Việt, văn phong kỹ thuật đơn giản, không LaTeX. Lệnh đưa sẵn để dán, ghi rõ chạy trên laptop, VM hay Colab.
