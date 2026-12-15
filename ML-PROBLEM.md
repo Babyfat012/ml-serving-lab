@@ -274,6 +274,8 @@ Sơ đồ: [`docs/diagrams/findit-architecture.png`](docs/diagrams/findit-archit
 - [ ] Admin: mức balloon tối thiểu của test-vm? Có đặt cố định 4 GiB được không?
 - [ ] Admin: forward cổng 443 cho S11 (cần cho D5).
 - [ ] Colab: mức CU/giờ thật và hạn dùng của 200 CU.
+- [ ] Route Nginx cho FindIt: Open WebUI đang chiếm `/` → subpath `/findit/` (Next `basePath`) hay tên miền/cổng riêng? Chốt ở D2.
+- [ ] Google Drive còn trống ≥ 5 GB (cache ảnh + model)?
 
 ## 14. Nhật ký thay đổi
 
