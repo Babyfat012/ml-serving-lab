@@ -55,13 +55,29 @@ Cách trộn điểm ảnh và điểm chữ của sản phẩm *(hệ số `a` 
 - Build trên laptop ra thư mục `out/` (HTML/JS/CSS tĩnh), `scp` lên VM, Nginx phục vụ trực tiếp.
 - **Không chạy Node server (SSR) trên VM**: app không cần SEO hay render phía server, mọi dữ liệu đến từ API FindIt. Một Next.js server sẽ tốn thêm khoảng 100–200 MB RAM trên VM vốn đã chật (mục 8).
 - Lợi ích so với HTML + JS thuần: component, TypeScript, routing, dễ làm UX tốt (skeleton, trạng thái lỗi, responsive).
+- Icon và font đóng gói cùng app (`lucide-react`, `next/font`), không tải từ CDN lúc chạy.
+
+**Thiết kế gốc:** [`docs/design/findit-mockup.html`](docs/design/findit-mockup.html). Bản phác thảo bằng Google Stitch, đã sửa theo đặc tả này. Bảng màu, font và khoảng cách trong `tailwind.config` của mockup chép thẳng sang app. Xem trạng thái: thêm `?state=loading` hoặc `?state=error` vào URL.
+
+Những chỗ đã sửa so với bản Stitch:
+
+| Chỗ | Đã sửa thành | Lý do |
+|---|---|---|
+| Nhãn "96% match" | Chỉ còn nhãn "Top match" ở kết quả đầu | Điểm cosine không phải phần trăm (giữa ảnh và chữ thường chỉ 0.2–0.35) |
+| Truy vấn ảnh + chữ cùng lúc | v1: **mỗi lần một loại**. Chọn ảnh thì xóa chữ, gõ chữ thì bỏ ảnh | Chưa có tập đánh giá cho kiểu ghép. Để mở rộng sau (mục 11, D6) |
+| "Embedded locally" | "Processed on our server · photo not stored by default" | CLIP chạy trên VM, không chạy trong trình duyệt |
+| Thẻ không bấm được | Tiêu đề là link tới `amazon.com/dp/<parent_asin>`, ghi nhận click | Cần để đo CTR |
+| Ô chọn ảnh | Thêm `capture="environment"` | Điện thoại mở thẳng camera sau |
+| Hộp thoại ảnh | Thêm ô tick "cho phép giữ ảnh", mặc định không tick | Quy tắc quyền riêng tư bên dưới |
+| Giá | Món không có giá hiện "Price unavailable". Lọc "Any" vẫn giữ, lọc theo khoảng giá thì loại | Nhiều sản phẩm thiếu giá |
+| Trạng thái | Thêm khung xương lúc đang tìm và thông báo lỗi có nút thử lại | Mockup chỉ có trạng thái rỗng |
 
 **Giao diện, ưu tiên điện thoại:**
 
 | Màn hình | Nội dung |
 |---|---|
 | **Trang chủ** | Nút lớn **📷 Chụp ảnh** (`<input type="file" accept="image/*" capture>`), ô **gõ mô tả**, vài ví dụ gợi ý |
-| **Kết quả** | Ảnh truy vấn thu nhỏ ở đầu trang. Lưới thẻ sản phẩm: ảnh, tiêu đề 2 dòng, giá, ★. Bộ lọc: danh mục, chỉ hiện món có giá, ★ ≥ 4 |
+| **Kết quả** | Ô truy vấn hiện tại (ảnh thu nhỏ hoặc chữ). Lưới thẻ sản phẩm: ảnh, tiêu đề 2 dòng, giá, ★. Bộ lọc: danh mục, khoảng giá, ★ ≥ 4 / 4.5. Ô độ trễ (ms) |
 | **Thẻ sản phẩm** | Bấm vào thì mở trang Amazon (đếm click). Có nút **"Tìm món tương tự"**, nút **👍 Đúng món này / 👎 Không liên quan** |
 | **Trạng thái** | Đang tìm: khung xương (skeleton). Không có kết quả tốt: gợi ý chụp lại gần hơn, đủ sáng. Lỗi: thông báo rõ ràng, không treo |
 
@@ -128,7 +144,8 @@ Cách trộn điểm ảnh và điểm chữ của sản phẩm *(hệ số `a` 
 - Đã đo bản gốc int8 trên VM: **56 ms/ảnh, RAM đỉnh 284 MiB**.
 
 **Kho model (model registry):** đơn giản, không dùng MLflow.
-- Mỗi phiên bản một thư mục `models/v<n>/` gồm model ONNX, `catalog_vectors.npy`, `metrics.json`, `card.md` (dữ liệu, seed, CU đã dùng).
+- Mỗi phiên bản một thư mục `models/v<n>/` gồm `model_int8.onnx`, `index_sq8.faiss`, **`catalog.db`**, `metrics.json`, `card.md` (dữ liệu, seed, CU đã dùng).
+- `catalog.db`: SQLite chỉ đọc, mỗi dòng một sản phẩm (id trong index, `parent_asin`, tiêu đề, danh mục, giá, ★, link ảnh MAIN). faiss chỉ trả về id và điểm, API tra 20 dòng này để dựng thẻ kết quả. Nằm trên disk nên gần như không tốn RAM. Đi cùng index để id luôn khớp.
 - **Deploy** = đổi symlink `models/current` + reload API.
 - **Rollback** = đổi symlink về bản cũ.
 
@@ -167,7 +184,7 @@ Sơ đồ: [`docs/diagrams/findit-architecture.png`](docs/diagrams/findit-archit
 
 | Máy | Vai trò | Chạy gì |
 |---|---|---|
-| **VM test-vm** (luôn bật) | Phục vụ người dùng | Nginx (S8, đã có) → **web Next.js (static export)** + **API FindIt** (FastAPI + onnxruntime + **faiss-cpu SQ8**). **SQLite** (log truy vấn, click, feedback). **Job hằng đêm** (systemd timer): chỉ số online, backup SQLite, xóa ảnh quá 30 ngày. **Prometheus** (S10, đã có): độ trễ, lỗi, RAM của API + cảnh báo |
+| **VM test-vm** (luôn bật) | Phục vụ người dùng | Nginx (S8, đã có) → **web Next.js (static export)** + **API FindIt** (FastAPI + onnxruntime + **faiss-cpu SQ8**, tra thông tin sản phẩm trong `catalog.db`). **SQLite** (log truy vấn, click, feedback). **Job hằng đêm** (systemd timer): chỉ số online, backup SQLite, xóa ảnh quá 30 ngày. **Prometheus** (S10, đã có): độ trễ, lỗi, RAM của API + cảnh báo |
 | **Colab Pro** | Mọi việc cần GPU | Tải ảnh → embed catalog; fine-tune; đánh giá E1/E2; xuất ONNX int8 → `models/v<n>/` trên Google Drive |
 | **Laptop** | Phát triển, khảo sát | Khảo sát dữ liệu (D0), viết code, **build FE** (`next build`), kéo model từ Drive rồi `scp` FE + model lên VM. **Không cần bật** để app chạy |
 
@@ -226,6 +243,7 @@ Sơ đồ: [`docs/diagrams/findit-architecture.png`](docs/diagrams/findit-archit
 | **D3** | Colab: fine-tune → v1, so với v0 theo điều kiện deploy. Deploy hoặc giữ nguyên, có ghi lý do. Trả lời **Q2** | `models/v1/card.md` + quyết định; rollback thử được |
 | **D4** | Vận hành: job hằng đêm, backup, cảnh báo RAM/lỗi. Chụp E3 (~100 ảnh), chấm tay. Trả lời **Q3** | Success@5 trên E3; đồ thị chỉ số online |
 | **D5** | Người dùng thật (cần S11): HTTPS, mã mời, tick cho phép dùng ảnh, nút feedback. Xuất dữ liệu cho lần fine-tune sau | Có người ngoài bạn dùng; có dữ liệu feedback đầu tiên |
+| **D6** *(mở rộng, làm nếu kịp)* | **Tìm bằng ảnh + chữ cùng lúc**, ví dụ ảnh tai nghe + "matte black". Cách thử đơn giản nhất: cộng vector ảnh và vector chữ của truy vấn (có trọng số), chuẩn hóa lại, rồi tìm như thường. Cần tập đánh giá riêng (E4): ảnh một sản phẩm + mô tả một biến thể khác của nó | Recall@10 trên E4 cao hơn hẳn khi chỉ dùng ảnh hoặc chỉ dùng chữ |
 
 ## 12. Quy tắc
 
@@ -243,6 +261,7 @@ Sơ đồ: [`docs/diagrams/findit-architecture.png`](docs/diagrams/findit-archit
 
 ## 14. Nhật ký thay đổi
 
+- 2026-12-15: Thêm thiết kế gốc `docs/design/findit-mockup.html` (Google Stitch, đã sửa: bỏ "% match", mỗi lần một loại truy vấn, link Amazon, mở camera, ô tick cho phép giữ ảnh, sản phẩm thiếu giá, trạng thái đang tải/lỗi). Thêm `catalog.db` vào `models/v<n>/`. Thêm D6: tìm bằng ảnh + chữ cùng lúc. Ô "Amazon image CDN" trong sơ đồ đổi thành "Product image URLs": dataset chỉ có link ảnh.
 - 2026-12-15: Sửa ước tính RAM: mỗi sản phẩm có 2 vector, không phải 1. Đo thì thấy numpy fp32 tốn 782 MiB, numpy fp16 chậm 339 ms → chuyển sang **faiss SQ8** (196 MiB, 8.3 ms). Ghép 2 vector thành 1 vector 1024 chiều để trộn điểm chính xác bằng một index (xem `ml/README.md`).
 - 2026-12-15: FE đổi từ HTML + JS thuần sang **Next.js static export** (UX tốt hơn, không tốn RAM VM). Prometheus chỉ lo số đo vận hành (độ trễ, lỗi, RAM, cảnh báo); chỉ số online (CTR, tỉ lệ like) tính từ SQLite, không đẩy vào Prometheus. Sơ đồ bỏ ô Track S (không liên quan FindIt).
 - 2026-12-15: **Bản 2.** Đổi đề tài từ "phân loại danh mục cascade CLIP → LLM" sang **FindIt, tìm sản phẩm bằng ảnh/mô tả**, theo 4 tiêu chí: VM chạy liên tục, GPU Colab, app thật có FE/UX, dữ liệu như cũ. Bỏ cascade và quét τ (tham vọng quá, không tạo giá trị cho người dùng). Sau khi xem 5 mẫu: thêm bước lọc ảnh phụ và tập E3 ảnh tự chụp.

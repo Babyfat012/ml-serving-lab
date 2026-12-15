@@ -109,9 +109,9 @@ box(370, 180, 300, 120, T.pink, 'Nginx (S8)', 'HTTPS + certbot (S11)\nBasic Auth
 box(760, 180, 620, 120, T.yellow, 'Web UI · Next.js static export', 'built on laptop (next build) → out/ → served by Nginx · no Node server on VM\ncamera button · search box · result grid · filters\n"find similar" · like / dislike');
 
 zone(370, 345, 1010, 175, T.yellow, 'app · FindIt API · FastAPI + onnxruntime', true);
-steps(395, 405, 176, 72, 22, ['Decode +\nresize image', 'CLIP int8 embed\n(~56 ms / image)', 'faiss SQ8 top-K\n1024-d · ≤200k', 'Filters\ncategory · price · ★', 'Log query\n+ latency']);
+steps(395, 405, 176, 72, 22, ['Decode +\nresize image', 'CLIP int8 embed\n(~56 ms / image)', 'faiss SQ8 top-K\n1024-d · ≤200k', 'catalog.db lookup\n+ filters', 'Log query\n+ latency']);
 
-box(370, 565, 300, 135, T.blue, 'Model store', 'models/current → v<n>/\nmodel_int8.onnx · index_sq8.faiss\nmetrics.json · card.md', {tag:'deploy = symlink', tagT:T.purple, tagLeft:true});
+box(370, 565, 300, 135, T.blue, 'Model store', 'models/current → v<n>/\nmodel_int8.onnx · index_sq8.faiss\ncatalog.db · metrics.json · card.md', {tag:'deploy = symlink', tagT:T.purple, tagLeft:true});
 box(760, 565, 290, 135, T.blue, 'SQLite', 'queries · clicks · feedback\nconsented photos (30 days)\nbackup every night');
 box(1100, 565, 280, 135, T.orange, 'Prometheus (S10)', 'API latency · errors · RAM\nalert: MemAvailable < 300 MB\nalert: API down / 5xx');
 
@@ -126,10 +126,10 @@ steps(1530, 195, 440, 62, 30, [
   '1 · load catalog + frozen E1/E2 (Drive)', '2 · download images (MAIN + filtered alt)',
   '3 · embed catalog · CLIP v0', '4 · fine-tune (contrastive)\ntrain products only → v1',
   '5 · evaluate E1 / E2 · Recall@1/10 · MRR', '6 · gate: E2 R@10 ↑ and E1 ≥ −1 pt',
-  '7 · export ONNX int8 → models/v<n>/'], 'v');
+  '7 · export ONNX int8 + index + catalog.db → models/v<n>/'], 'v');
 
 // ---------- bên ngoài ----------
-box(1530, 15, 440, 78, T.grey, 'Amazon image CDN', 'm.media-amazon.com · photos are never stored', {ts:17, bs:14});
+box(1530, 15, 440, 78, T.grey, 'Product image URLs (Amazon)', 'dataset has URLs only, no image files', {ts:17, bs:14});
 box(30, 650, 260, 135, T.grey, "Amazon Reviews'23", 'McAuley Lab · research use\nmeta_Electronics.jsonl.gz\n1.3 GB · 1.6 M products');
 
 // ---------- đáy: laptop, Drive, chú giải ----------
@@ -144,8 +144,8 @@ chip(970, 1180, 'E3 = ~100 own phone photos, judged by hand (D4)', T.orange);
 
 rect(1490, 960, 520, 300, T.white, {sw:1.4});
 text(1510, 990, 'Flows', {size:20});
-const col1 = ['S · serving', 'S1  photo / text query', 'S2  Next.js static files', 'S3  /api/search', 'S4  load model + vectors', 'S5  log query · click', 'S6  top-20 results', 'S7  browser loads images', '', 'M · monitoring / ops', 'M1  /metrics scrape', 'M2  nightly job reads logs', 'M3  feedback → Drive'];
-const col2 = ['T · training / deploy', 'T1  download metadata', 'T2  catalog + E1/E2 → Drive', 'T3  Colab reads data', 'T4  download images', 'T5  write models/v<n>', 'T6  pull model', 'T7  scp + switch symlink'];
+const col1 = ['S · serving', 'S1  photo / text query', 'S2  Next.js static files', 'S3  /api/search', 'S4  load model + vectors', 'S5  log query · click', 'S6  top-20 results', 'S7  show product thumbnails', '', 'M · monitoring / ops', 'M1  /metrics scrape', 'M2  nightly job reads logs', 'M3  feedback → Drive'];
+const col2 = ['T · training / deploy', 'T1  download metadata', 'T2  catalog + E1/E2 → Drive', 'T3  Colab reads data', 'T4  download images to embed', 'T5  write models/v<n>', 'T6  pull model', 'T7  scp + switch symlink'];
 col1.forEach((s, i) => text(1510, 1016 + i * 17, s, {size:14, color: s.startsWith('S ·') ? C.S : s.startsWith('M ·') ? C.M : '#343a40'}));
 col2.forEach((s, i) => text(1765, 1016 + i * 17, s, {size:14, color: s.startsWith('T ·') ? C.T : '#343a40'}));
 
@@ -156,7 +156,7 @@ arrow([[670, 225], [760, 225]], C.S);                 label(715, 216, '(S2)', C.
 arrow([[520, 300], [520, 345]], C.S);                 label(600, 327, '(S3) /api/search', C.S);
 arrow([[650, 565], [650, 477]], C.S);                 label(735, 545, '(S4) load at start', C.S);
 arrow([[905, 520], [905, 565]], C.S);                 label(985, 545, '(S5) log', C.S);
-arrow([[1030, 180], [1030, 55], [1530, 55]], C.S, {dash:[7, 5]}); label(1280, 46, '(S7) browser loads product images', C.S);
+arrow([[1030, 180], [1030, 55], [1530, 55]], C.S, {dash:[7, 5]}); label(1280, 46, '(S7) browser shows product thumbnails', C.S);
 
 // ---------- mũi tên: train / deploy (T) ----------
 arrow([[160, 785], [160, 1030], [600, 1030]], C.T);   label(160, 935, '(T1) download\nmeta 1.3 GB', C.T);
