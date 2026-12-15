@@ -39,7 +39,7 @@ Ký hiệu nơi chạy: 💻 laptop · ☁️ Colab · 🖥️ VM.
 
 | Việc | Đầu ra |
 |---|---|
-| Tải `meta_Electronics.jsonl.gz` về `ml-serving/data/raw/` bằng `wget -c` (có resume). Server chậm và từng ngắt giữa chừng, khoảng 1–2 giờ | File 1.31 GB, kiểm tra `gzip -t` |
+| Tải `meta_Electronics.jsonl.gz` về `ml-serving/data/raw/` bằng 8 kết nối `curl` song song (server xa, một kết nối chỉ khoảng 0.3 MB/s), khoảng 3–5 phút | File 1.31 GB, kiểm tra `gzip -t` |
 | `scripts/survey_meta.py`: đọc stream → `data/meta.parquet` (chỉ giữ cột cần). Thống kê: % có ảnh `MAIN`, % có giá, phân bố `rating_number`, phân bố danh mục cấp 2–3, độ dài tiêu đề | Bảng số |
 | Kiểm tra link sống: lấy ngẫu nhiên 1.000 link ảnh `MAIN` (seed cố định), gửi tối đa 8 request song song, đếm % trả 200 | % link sống |
 | Lọc ảnh phụ: gán nhãn tay khoảng 200 ảnh phụ (ảnh chụp thật hay infographic/sơ đồ). Thử CLIP zero-shot ("a photo of a product" vs "an infographic with text") trên laptop CPU, chọn ngưỡng theo nhãn tay | Quy tắc lọc + precision/recall đo trên 200 nhãn |

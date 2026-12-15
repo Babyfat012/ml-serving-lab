@@ -16,12 +16,18 @@
 
 ## Tải dữ liệu
 
-Server của UCSD chậm (khoảng 11 MB/phút) và hay ngắt giữa chừng. `wget -c` tải tiếp từ chỗ dừng, `--tries=0` thử lại mãi.
+Server ở California (ping khoảng 190 ms). Một kết nối TCP chỉ đạt khoảng 0.15–0.35 MB/s dù mạng nhà 80 Mbps, nên tải bằng **8 kết nối song song**, mỗi kết nối một đoạn byte (server hỗ trợ `Range`), rồi nối lại. Mất khoảng 3–5 phút thay vì 1–2 giờ.
 
 ```bash
 mkdir -p ml-serving/data/raw && cd ml-serving/data/raw
-wget -c --tries=0 --waitretry=10 --read-timeout=60 \
-  https://mcauleylab.ucsd.edu/public_datasets/data/amazon_2023/raw/meta_categories/meta_Electronics.jsonl.gz
+U=https://mcauleylab.ucsd.edu/public_datasets/data/amazon_2023/raw/meta_categories/meta_Electronics.jsonl.gz
+TOTAL=$(curl -sI $U | awk 'tolower($1)=="content-length:"{print $2+0}')   # 1312900427
+N=8; CH=$(( (TOTAL + N - 1) / N ))
+for i in $(seq 0 $((N-1))); do
+  a=$((i*CH)); b=$((a+CH-1)); [ $b -ge $TOTAL ] && b=$((TOTAL-1))
+  curl -s --retry 20 --retry-all-errors -r $a-$b -o part$i $U &
+done; wait
+cat $(for i in $(seq 0 $((N-1))); do echo part$i; done) > meta_Electronics.jsonl.gz && rm part*
 gzip -t meta_Electronics.jsonl.gz && echo OK   # không in lỗi = file nguyên vẹn
 cd -
 ```
@@ -73,7 +79,7 @@ uv run python ml-serving/scripts/label_images.py score     # CLIP ViT-B/32 trên
 ```
 
 1. **Gán nhãn tay** trên trang `index.html`: phím **P** = ảnh chụp sản phẩm (`photo`), **O** = infographic, sơ đồ, nhiều chữ (`other`). Mũi tên trái/phải để lùi/tới. Nhãn tự lưu trong trình duyệt, đóng trang mở lại vẫn còn. Khoảng 10–15 phút.
-2. `score` so điểm CLIP của câu "a photo of a product" với "an infographic with text", ra `p_photo` cho từng ảnh.
+2. `score` chấm từng ảnh theo hai cách: zero-shot (so điểm CLIP của câu "a photo of a product" với "an infographic with text") và linear probe (logistic regression trên vector CLIP, train bằng chính các nhãn, đánh giá 10-fold).
 3. Chọn ngưỡng sao cho precision của nhãn `photo` cao: thà bỏ sót ảnh tốt còn hơn để lọt infographic vào E2. Chạy thử trên 12 ảnh thấy `p_photo` dồn sát 1.0 (cả 12 ảnh đều từ 0.82 trở lên; hai ảnh infographic xem tay có điểm 0.82 và 0.93), nên bảng quét ngưỡng theo phân vị.
 4. Precision vẫn thấp ở mọi ngưỡng thì phải đổi câu mô tả (prompt), hoặc thêm luật như "ảnh có nhiều chữ" trước khi chốt.
 
@@ -117,8 +123,85 @@ Sản phẩm test **không bao giờ** xuất hiện trong dữ liệu train, nh
 
 ## Kết quả
 
-*(điền khi chạy xong từng bước)*
+Chạy 2026-12-15 trên laptop (12 CPU, 14 GiB RAM), commit `e3d786a`.
 
-- Commit:
-- Seed:
-- Máy: laptop, 12 CPU, 14 GiB RAM
+| File | Kích thước | sha256 |
+|---|---|---|
+| `raw/meta_Electronics.jsonl.gz` | 1 312 900 427 byte | `a4a196a1c8e443e0942d8a5c79b5a5d2d68e29d483f2badec1126690b4b2790d` |
+| `meta.parquet` | 266 MB | `06e1b97102897a579493047baa57173bbcb5dcef435dada20325a04b7adf15ca` |
+
+### Khảo sát
+
+`survey_meta.py`: 60 giây, RAM đỉnh 4.9 GB, 0 dòng lỗi JSON.
+
+| Chỉ số | Giá trị |
+|---|---|
+| Số sản phẩm | **1 610 012** (mỗi dòng một `parent_asin`, không trùng) |
+| Có tiêu đề | 100.0% (thiếu 94 sản phẩm) |
+| Có ảnh MAIN | 99.9% |
+| Có MAIN + ≥ 1 ảnh phụ | 81.2% |
+| Có giá | **32.7%** |
+| Có danh mục | 92.0% |
+| Có MAIN + tiêu đề (ứng viên catalog) | 99.9% |
+
+| `rating_number` | Số sản phẩm |
+|---|---|
+| ≥ 10 | 875 592 |
+| ≥ 50 | 400 453 |
+| ≥ 100 | 261 695 |
+| ≥ 1 000 | 42 636 |
+| ≥ 10 000 | 3 365 |
+
+Sắp ứng viên theo `rating_number` giảm dần: sản phẩm thứ 100 nghìn có 371 đánh giá, thứ **200 nghìn có 148**, thứ 500 nghìn có 33.
+
+- **Giá** (526 439 sản phẩm có giá): trung vị 22.90 $, 10% rẻ nhất ≤ 7.99 $, 90% ≤ 199 $, 99% ≤ 1 291 $.
+- **Danh mục cấp 2:** 285 giá trị. Lớn nhất: Computers & Accessories 647 666 (40%), Camera & Photo 252 668, Television & Video 113 956, Headphones, Earbuds & Accessories 101 853, Car & Vehicle Electronics 69 006.
+- **Danh mục cấp 3:** 217 giá trị. Lớn nhất: Accessories 190 780, Computer Accessories & Peripherals 166 204, Laptop Accessories 131 630, Tablet Accessories 126 147.
+- **Tiêu đề:** trung vị 19 từ (10%: 8 từ, 90%: 31 từ, dài nhất 375 từ).
+- **Ảnh phụ:** trung vị 5 ảnh mỗi sản phẩm, 90% ≤ 8 ảnh.
+
+### Link ảnh MAIN
+
+`check_image_links.py`: 1 000 link ngẫu nhiên (seed 0), 8 kết nối song song, 22 giây. **1 000/1 000 trả 200 (100%).** Dùng link gốc như kế hoạch, không cần lọc link chết khi chốt catalog.
+
+### Lọc ảnh phụ
+
+`label_images.py`: 200 ảnh phụ ngẫu nhiên (seed 0, mỗi sản phẩm 1 ảnh), tải được 220/220.
+
+- **Nhãn tay:** người dùng gán 200 ảnh. Claude xem lại bằng bảng ảnh thu nhỏ và sửa 14 nhãn theo quy tắc "có chữ hoặc nhãn chèn thêm, ảnh ghép, hoặc sản phẩm dán đè lên ảnh khác thì là `other`": 10 nhãn `photo` → `other`, 4 nhãn `other` → `photo`. Bản gốc giữ ở `labels_user.csv`.
+- **Kết quả:** 109 `photo`, 91 `other`. **45% ảnh phụ là infographic.**
+- **CLIP ViT-B/32 zero-shot**, so "a photo of a product" với "an infographic with text": AUC **0.86**. Thử thêm bộ 4 câu `photo` + 6 câu `other` (sơ đồ kích thước, ảnh ghép, quảng cáo nhiều chữ…) thì kém hơn (AUC 0.80), nên giữ 2 câu.
+- `p_photo` dồn sát 1.0. Precision không vượt quá khoảng 0.92 trừ khi giữ dưới 10% ảnh:
+
+| Ngưỡng `p_photo` | Giữ (/200) | Precision | Recall |
+|---|---|---|---|
+| 0.9645 | 120 | 0.77 | 0.84 |
+| 0.9866 | 100 | 0.85 | 0.78 |
+| 0.9961 | 70 | 0.90 | 0.58 |
+| 0.9979 | 60 | 0.92 | 0.50 |
+| 0.9991 | 42 | 0.93 | 0.36 |
+| 0.9995 | 18 | 1.00 | 0.17 |
+
+**Linear probe** (logistic regression trên vector ảnh CLIP, train bằng chính 200 nhãn):
+- Điểm của mỗi ảnh lấy từ model **không thấy ảnh đó lúc train** (10-fold, seed 0), nên không tự chấm cho chính mình.
+- AUC **0.955** (zero-shot: 0.861). Hệ số regularization `lam` từ 0.001 tới 1 đều cho AUC 0.950–0.955, nên chọn `lam` gần như không ảnh hưởng tới kết quả.
+
+| Ngưỡng probe | Giữ (/200) | Precision | Recall |
+|---|---|---|---|
+| 0.58 | 110 | 0.91 | 0.92 |
+| 0.91 | 100 | 0.93 | 0.85 |
+| 0.9955 | 60 | 0.95 | 0.52 |
+| 0.9984 | 50 | 0.98 | 0.45 |
+| 0.9997 | 27 | 1.00 | 0.25 |
+
+So với zero-shot: cùng precision khoảng 0.92 thì probe giữ được 85% ảnh tốt thay vì 50%. Lưu ý:
+- 200 nhãn là ít, precision 0.98 trên 50 ảnh vẫn có sai số vài điểm %.
+- Nhãn có phần do Claude sửa, nên probe học theo đúng quy tắc của bộ nhãn này.
+
+Probe train lại trên cả 200 nhãn lưu ở `ml-serving/data/labels/probe.pt`. Chi tiết từng ảnh: `ml-serving/data/labels/scores.csv`.
+
+### Hệ quả cho các bước sau
+
+- Catalog 200 nghìn chỉ cần lấy theo `rating_number` (sản phẩm cuối có 148 đánh giá). Ảnh MAIN và tiêu đề gần như luôn có.
+- Chỉ 1/3 sản phẩm có giá → lọc theo khoảng giá sẽ loại phần lớn kết quả. Giữ đúng đặc tả: lọc "Any" vẫn hiện sản phẩm thiếu giá.
+- Catalog lệch về phụ kiện máy tính (40% danh mục cấp 2). Cần xem phân bố của chính 200 nghìn sản phẩm khi chốt catalog.
