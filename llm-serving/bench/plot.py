@@ -1,7 +1,7 @@
 """Vẽ throughput / TTFT / TPOT theo số request đồng thời cho một session của bench.py.
 
-    uv run python bench/plot.py                 # session mới nhất trong results.csv
-    uv run python bench/plot.py --session 2026-12-14T16:30:00
+    uv run python llm-serving/bench/plot.py                 # session mới nhất trong results.csv
+    uv run python llm-serving/bench/plot.py --session 2026-12-14T16:30:00
 """
 import argparse
 import csv
@@ -10,7 +10,7 @@ from collections import defaultdict
 
 import matplotlib.pyplot as plt
 
-from bench import p95
+from bench import RESULTS, p95
 
 BLUE, ORANGE = "#257de0", "#f47230"      # dataviz palette slot 1, 2
 TEXT, TEXT2, GRID = "#191919", "#666666", "#e7e7e7"
@@ -19,9 +19,9 @@ SLO_TTFT_P95_MS, SLO_TPOT_P50_MS = 1000, 50  # SLO tạm trong PLAN.md
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--csv", default="results.csv")
+    ap.add_argument("--csv", default=str(RESULTS / "results.csv"))
     ap.add_argument("--session")
-    ap.add_argument("--out", default="plot.png")
+    ap.add_argument("--out", default=str(RESULTS / "plot.png"))
     args = ap.parse_args()
 
     rows = list(csv.DictReader(open(args.csv)))

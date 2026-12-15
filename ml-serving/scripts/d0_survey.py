@@ -1,7 +1,7 @@
-"""D0.2: đọc stream meta_Electronics.jsonl.gz → ml/data/meta.parquet, in thống kê.
+"""D0.2: đọc stream meta_Electronics.jsonl.gz → ml-serving/data/meta.parquet, in thống kê.
 
-Chạy trên laptop:  uv run python ml/d0_survey.py
-Chỉ in lại thống kê (đã có parquet):  uv run python ml/d0_survey.py --stats-only
+Chạy trên laptop:  uv run python ml-serving/scripts/d0_survey.py
+Chỉ in lại thống kê (đã có parquet):  uv run python ml-serving/scripts/d0_survey.py --stats-only
 """
 import argparse
 import gzip
@@ -12,7 +12,7 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-DATA = Path(__file__).parent / "data"
+DATA = Path(__file__).parent.parent / "data"
 RAW = DATA / "raw" / "meta_Electronics.jsonl.gz"
 OUT = DATA / "meta.parquet"
 CHUNK = 100_000

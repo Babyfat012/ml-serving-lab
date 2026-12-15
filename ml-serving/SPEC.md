@@ -41,7 +41,7 @@
 - Đem so cosine với vector của mọi sản phẩm trong catalog.
 - Lấy top-K, rồi áp bộ lọc (danh mục, có giá, số sao).
 
-Cách trộn điểm ảnh và điểm chữ của sản phẩm *(hệ số `a` chốt ở D1)*. Cách tính chi tiết: [`ml/README.md`](ml/README.md).
+Cách trộn điểm ảnh và điểm chữ của sản phẩm *(hệ số `a` chốt ở D1)*. Cách tính chi tiết: [`docs/search.md`](docs/search.md).
 
 **Câu hỏi cần trả lời bằng số đo:**
 - **Q1:** CLIP gốc tìm tốt tới đâu trên catalog Amazon? (mốc)
@@ -132,7 +132,7 @@ Những chỗ đã sửa so với bản Stitch:
 
 **Lưu trữ:**
 - Không lưu ảnh catalog.
-- Dữ liệu, vector, model nằm trong `ml/data/` (không vào git) và Google Drive (cho Colab).
+- Dữ liệu, vector, model nằm trong `ml-serving/data/` (không vào git) và Google Drive (cho Colab).
 
 ## 5. Model
 
@@ -266,7 +266,7 @@ Sơ đồ: [`docs/diagrams/findit-architecture.png`](docs/diagrams/findit-archit
 - **E1/E2 đóng băng sau D0.** Chọn model và tham số trên tập val (tách riêng từ sản phẩm train). E1/E2/E3 chỉ dùng để báo cáo.
 - Mỗi phase có `docs/D<n>.md` với mục **Kết quả**, giống track S.
 - Số đo ghi kèm: commit, seed, phiên bản catalog, phiên bản model, máy chạy, số CU.
-- Code trong `ml/` (pipeline, notebook Colab) và `app/` (API + FE). Dữ liệu trong `ml/data/`, không vào git.
+- Mọi thứ của Track D nằm trong `ml-serving/`: `scripts/` (khảo sát, chuẩn bị dữ liệu), sau này thêm `notebooks/` (Colab), `api/`, `web/`. Dữ liệu trong `ml-serving/data/`, không vào git.
 - Claude viết code, đo đạc, vẽ biểu đồ. Bạn đọc hiểu, chạy, quyết định ở các điểm *(chốt ở Dx)*.
 
 ## 13. Câu hỏi mở
@@ -279,9 +279,10 @@ Sơ đồ: [`docs/diagrams/findit-architecture.png`](docs/diagrams/findit-archit
 
 ## 14. Nhật ký thay đổi
 
+- 2026-12-15: Sắp xếp lại repo: file này đổi tên từ `ML-PROBLEM.md` thành `ml-serving/SPEC.md`. Mọi thứ của Track D chuyển vào `ml-serving/` (`PLAN.md`, `scripts/`, `data/`, `docs/`); `ml/README.md` thành `docs/search.md`. Nội dung đặc tả không đổi.
 - 2026-12-15: Rà soát tài nguyên: VM chỉ còn thấy 2050 MB, trống 687 MB, không đủ chạy chung Open WebUI + FindIt. Thêm kịch bản VM x2. Thu nhỏ ảnh trên điện thoại trước khi upload. Tải ảnh trên runtime CPU. Lọc xong thiếu kết quả thì tìm lại với top-2000.
 - 2026-12-15: Thêm thiết kế gốc `docs/design/findit-mockup.html` (Google Stitch, đã sửa: bỏ "% match", mỗi lần một loại truy vấn, link Amazon, mở camera, ô tick cho phép giữ ảnh, sản phẩm thiếu giá, trạng thái đang tải/lỗi). Thêm `catalog.db` vào `models/v<n>/`. Thêm D6: tìm bằng ảnh + chữ cùng lúc. Ô "Amazon image CDN" trong sơ đồ đổi thành "Product image URLs": dataset chỉ có link ảnh.
-- 2026-12-15: Sửa ước tính RAM: mỗi sản phẩm có 2 vector, không phải 1. Đo thì thấy numpy fp32 tốn 782 MiB, numpy fp16 chậm 339 ms → chuyển sang **faiss SQ8** (196 MiB, 8.3 ms). Ghép 2 vector thành 1 vector 1024 chiều để trộn điểm chính xác bằng một index (xem `ml/README.md`).
+- 2026-12-15: Sửa ước tính RAM: mỗi sản phẩm có 2 vector, không phải 1. Đo thì thấy numpy fp32 tốn 782 MiB, numpy fp16 chậm 339 ms → chuyển sang **faiss SQ8** (196 MiB, 8.3 ms). Ghép 2 vector thành 1 vector 1024 chiều để trộn điểm chính xác bằng một index (xem `docs/search.md`).
 - 2026-12-15: FE đổi từ HTML + JS thuần sang **Next.js static export** (UX tốt hơn, không tốn RAM VM). Prometheus chỉ lo số đo vận hành (độ trễ, lỗi, RAM, cảnh báo); chỉ số online (CTR, tỉ lệ like) tính từ SQLite, không đẩy vào Prometheus. Sơ đồ bỏ ô Track S (không liên quan FindIt).
 - 2026-12-15: **Bản 2.** Đổi đề tài từ "phân loại danh mục cascade CLIP → LLM" sang **FindIt, tìm sản phẩm bằng ảnh/mô tả**, theo 4 tiêu chí: VM chạy liên tục, GPU Colab, app thật có FE/UX, dữ liệu như cũ. Bỏ cascade và quét τ (tham vọng quá, không tạo giá trị cho người dùng). Sau khi xem 5 mẫu: thêm bước lọc ảnh phụ và tập E3 ảnh tự chụp.
 - 2026-12-14: Bản 1, phân loại danh mục cascade (đã thay).

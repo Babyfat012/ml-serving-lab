@@ -1,6 +1,6 @@
 # FindIt: cách tìm kiếm, tuning và đánh giá
 
-Đặc tả và các quyết định nằm ở [`ML-PROBLEM.md`](../ML-PROBLEM.md). File này giải thích **cách hệ thống hoạt động**. Những ô ghi *(chốt ở Dx)* sẽ điền bằng số đo.
+Đặc tả và các quyết định nằm ở [`SPEC.md`](../SPEC.md). File này giải thích **cách hệ thống hoạt động**. Những ô ghi *(chốt ở Dx)* sẽ điền bằng số đo.
 
 ## 1. Tìm kiếm hoạt động thế nào
 

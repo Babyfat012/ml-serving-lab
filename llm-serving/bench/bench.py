@@ -1,8 +1,8 @@
 """Đo TTFT / TPOT / E2E và throughput của server chuẩn OpenAI (vLLM) theo số request đồng thời.
 
-    uv run python bench/bench.py                       # 1,2,4,8,16,32 request đồng thời, mỗi mức 3 lần
-    uv run python bench/bench.py --concurrency 1 --runs 5
-    uv run python bench/bench.py --prompt-tokens 1024   # prompt ngẫu nhiên 1024 token, mỗi request một prompt khác
+    uv run python llm-serving/bench/bench.py                       # 1,2,4,8,16,32 request đồng thời, mỗi mức 3 lần
+    uv run python llm-serving/bench/bench.py --concurrency 1 --runs 5
+    uv run python llm-serving/bench/bench.py --prompt-tokens 1024   # prompt ngẫu nhiên 1024 token, mỗi request một prompt khác
 """
 import argparse
 import csv
@@ -20,6 +20,7 @@ from pathlib import Path
 
 import httpx
 
+RESULTS = Path(__file__).resolve().parent.parent / "results"
 PROMPT = "Giải thích cách một mô hình ngôn ngữ lớn sinh ra văn bản, từng bước một."
 FIELDS = ["timestamp", "session", "engine", "engine_version", "model", "concurrency", "run",
           "prompt_tokens", "output_tokens", "ttft_ms", "tpot_ms", "e2e_ms", "batch_tok_s", "gpu_temp_c", "vram_mib", "rtt_ms"]
@@ -165,7 +166,7 @@ def main():
     ap.add_argument("--max-tokens", type=int, default=128)
     ap.add_argument("--prompt-tokens", type=int, default=0, help="0 = prompt chat cố định; N = prompt ngẫu nhiên N token")
     ap.add_argument("--seed", type=int, help="mặc định ngẫu nhiên: mỗi lần chạy một bộ prompt mới, không trúng cache của lần trước")
-    ap.add_argument("--out", default="results.csv")
+    ap.add_argument("--out", default=str(RESULTS / "results.csv"))
     ap.add_argument("--force", action="store_true", help="đo dù máy chưa sạch")
     ap.add_argument("--api-key", default=os.environ.get("VLLM_API_KEY"), help="mặc định lấy từ biến môi trường VLLM_API_KEY")
     args = ap.parse_args()

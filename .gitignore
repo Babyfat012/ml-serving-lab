@@ -3,7 +3,7 @@ __pycache__/
 .env
 .env.*
 *.env
-ml/data/
+ml-serving/data/
 models/
 node_modules/
 .next/

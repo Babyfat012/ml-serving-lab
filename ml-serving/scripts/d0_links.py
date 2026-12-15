@@ -1,6 +1,6 @@
 """D0.3: lấy ngẫu nhiên 1.000 link ảnh MAIN (seed cố định), tối đa 8 request song song, đếm % trả 200.
 
-Chạy trên laptop (sau d0_survey.py):  uv run python ml/d0_links.py
+Chạy trên laptop (sau d0_survey.py):  uv run python ml-serving/scripts/d0_links.py
 """
 import argparse
 from collections import Counter
@@ -11,7 +11,7 @@ from urllib.request import Request, urlopen
 
 import pandas as pd
 
-META = Path(__file__).parent / "data" / "meta.parquet"
+META = Path(__file__).parent.parent / "data" / "meta.parquet"
 
 
 def status(url):
