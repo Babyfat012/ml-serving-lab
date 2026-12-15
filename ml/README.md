@@ -1,0 +1,108 @@
+# FindIt: cách tìm kiếm, tuning và đánh giá
+
+Đặc tả và các quyết định nằm ở [`ML-PROBLEM.md`](../ML-PROBLEM.md). File này giải thích **cách hệ thống hoạt động**. Những ô ghi *(chốt ở Dx)* sẽ điền bằng số đo.
+
+## 1. Tìm kiếm hoạt động thế nào
+
+**Chuẩn bị (offline, trên Colab, làm một lần cho mỗi phiên bản model):**
+1. Với mỗi sản phẩm trong catalog, CLIP tạo **2 embedding** 512 chiều: một từ ảnh `MAIN`, một từ tiêu đề.
+2. **L2-normalize** từng embedding (đưa về độ dài 1). Khi đó cosine similarity chỉ còn là một phép dot product.
+3. Ghép 2 embedding thành **1 vector 1024 chiều** `[ảnh | tiêu đề]`, nén **int8**, lưu vào một **faiss index**.
+
+**Mỗi truy vấn (online, trên VM):**
+1. **Encode** truy vấn bằng CLIP: ảnh đi qua image encoder, chữ đi qua text encoder. Ra 1 embedding 512 chiều, L2-normalize.
+2. Tạo **query vector 1024 chiều** `[a × query | (1 − a) × query]` (xem mục 2).
+3. faiss trả về **top-200** sản phẩm có điểm cao nhất.
+4. Áp **filter** (danh mục, có giá, số sao), giữ **top-20**, trả về FE.
+5. Nút "Tìm món tương tự": dùng luôn embedding ảnh của sản phẩm đó làm query, bỏ qua bước 1.
+
+CLIP đặt ảnh và chữ vào **cùng một embedding space**: ảnh tai nghe và câu "wireless earbuds" nằm gần nhau. Nhờ vậy so được mọi chiều: ảnh với ảnh, ảnh với chữ, chữ với ảnh, chữ với chữ.
+
+## 2. Điểm của mỗi sản phẩm
+
+```
+score = a × cosine(query, ảnh sản phẩm) + (1 − a) × cosine(query, tiêu đề sản phẩm)
+```
+
+| `a` | Ý nghĩa |
+|---|---|
+| `1` | Chỉ so với ảnh sản phẩm: "trông giống" (hình dáng, màu) |
+| `0` | Chỉ so với tiêu đề: "là món gì" (loại sản phẩm), ít bị ảnh hưởng bởi nền và ánh sáng |
+| ở giữa | Kết hợp cả hai, thường tốt nhất |
+
+- **Hai giá trị `a` riêng:** `a_photo` cho truy vấn ảnh, `a_text` cho truy vấn chữ. Lý do là *modality gap* của CLIP: cosine giữa ảnh và chữ thường thấp hơn hẳn cosine giữa ảnh và ảnh, nên hai phần của điểm có thang đo khác nhau.
+- **Vì sao ghép thành vector 1024 chiều:** dot product của `[a × query | (1 − a) × query]` với `[ảnh | tiêu đề]` cho ra **đúng** công thức trên. Chỉ cần một index, và đổi `a` lúc truy vấn được mà không phải build lại index.
+
+## 3. Tuning `a` (D1)
+
+- **Cách làm:** grid search `a` từ 0 tới 1, bước 0.05.
+- **Đo trên tập nào:** **tập val**, tách ra từ sản phẩm train. **Không bao giờ dùng E1/E2** để tune, vì hai tập này đóng băng để báo cáo.
+- **Chọn giá trị nào:** giá trị có Recall@10 cao nhất. Nếu hòa thì lấy MRR cao hơn. Nếu vẫn hòa thì lấy giá trị gần 0.5 hơn (an toàn hơn khi gặp dữ liệu thật).
+- **Tune riêng cho từng loại truy vấn:** ra `a_photo` và `a_text`.
+- **Báo cáo:** đường cong Recall@10 theo `a`, rồi kết quả trên E1/E2 với giá trị đã chốt.
+- Giá trị `a_photo`, `a_text`: *(chốt ở D1)*.
+
+## 4. Bộ nhớ và tốc độ
+
+```
+RAM của index = số sản phẩm × 1024 chiều × số byte mỗi chiều
+```
+
+Đo ngày 2026-12-15, 200 nghìn sản phẩm, laptop, 2 luồng (VM chậm hơn khoảng 2 lần):
+
+| Cách lưu | RAM (ảnh + chữ) | Thời gian top-20 | Kết luận |
+|---|---|---|---|
+| numpy fp32 | 782 MiB | 14.5 ms | ❌ Vượt RAM VM |
+| numpy fp16 | 391 MiB | 339 ms | ❌ Quá chậm: numpy không có BLAS cho fp16 |
+| **faiss int8 (SQ8)** | **196 MiB** | **8.3 ms** | ✅ Top-1 giống hệt fp32 |
+
+**SQ8 (scalar quantization 8-bit):** mỗi chiều được nén từ số thực 4 byte xuống 1 byte (256 mức), theo khoảng min–max của chiều đó trong catalog. Độ chính xác mất rất ít, vì với tìm kiếm chỉ cần **thứ tự** các sản phẩm đúng, không cần điểm chính xác tuyệt đối.
+
+## 5. Metric
+
+**Offline** (trên E1/E2: mỗi truy vấn biết trước sản phẩm đúng):
+
+| Metric | Đo gì | Ví dụ |
+|---|---|---|
+| **Recall@10** | % truy vấn có sản phẩm đúng nằm trong top-10. **Metric chính** | 70% = 7/10 lần người dùng thấy đúng món ngay trang đầu |
+| **Recall@1** | % truy vấn có sản phẩm đúng ở vị trí số 1 | |
+| **MRR** (Mean Reciprocal Rank) | Trung bình của 1/vị trí: đúng ở vị trí 1 được 1 điểm, vị trí 2 được 0.5, vị trí 10 được 0.1 | Thưởng thêm khi món đúng nằm càng cao |
+
+**E3** (ảnh tự chụp, người chấm): **Success@5** = % ảnh có ít nhất 1 sản phẩm **đúng loại** trong top-5.
+
+**Online** (tính hằng đêm từ log SQLite):
+
+| Metric | Đo gì |
+|---|---|
+| **CTR** | % lượt tìm có ít nhất 1 click vào sản phẩm |
+| **Like rate** | like / (like + dislike) |
+| **Vị trí click trung bình** | Càng nhỏ càng tốt: người dùng tìm thấy món cần ở gần đầu danh sách |
+
+## 6. Fine-tune CLIP (D3)
+
+- **Dữ liệu:** cặp (ảnh, tiêu đề) của **sản phẩm train**. Ảnh là ảnh `MAIN` hoặc ảnh phụ đã lọc. Sản phẩm thuộc E1/E2 không bao giờ có trong dữ liệu train.
+- **Loss: contrastive (InfoNCE đối xứng)**, giống cách CLIP được train gốc.
+  - Trong mỗi batch B cặp, ảnh phải "nhận ra" đúng tiêu đề của mình giữa B tiêu đề, và tiêu đề cũng phải nhận ra đúng ảnh của mình.
+  - B−1 tiêu đề còn lại đóng vai **negative**.
+  - Batch càng lớn thì càng nhiều negative, model học phân biệt tốt hơn, nhưng tốn VRAM hơn.
+- **Temperature:** một tham số học được, điều chỉnh độ "gắt" khi so điểm.
+- **Hyperparameter** (batch size, learning rate, số epoch): *(chốt ở D3, theo VRAM của GPU Colab)*.
+- **Sau khi train:** encode lại toàn bộ catalog bằng model mới, build index mới, đánh giá lại trên E1/E2.
+
+## 7. Điều kiện deploy model mới (D3)
+
+Model mới chỉ được deploy khi **đạt cả 4 điều kiện**:
+
+| Điều kiện | Ngưỡng |
+|---|---|
+| Recall@10 trên **E2** (tìm bằng ảnh) | **Tăng**, và tăng thật (xem bên dưới) |
+| Recall@10 trên **E1** (tìm bằng chữ) | Không giảm quá **1 điểm %** |
+| Latency p95 trên VM | Vẫn đạt SLO *(chốt ở D2)* |
+| RAM peak của API | ≤ 600 MiB |
+
+**"Tăng thật" nghĩa là gì:** E1/E2 chỉ có vài nghìn truy vấn, nên chênh lệch nhỏ có thể chỉ là ngẫu nhiên. Dùng **bootstrap**:
+1. Lấy mẫu lại truy vấn 1.000 lần.
+2. Mỗi lần tính chênh lệch Recall@10 giữa model mới và model cũ.
+3. Nếu **95% số lần chênh lệch đều dương** thì mới coi là tăng thật.
+
+Deploy = đổi symlink `models/current`. Rollback = đổi symlink về bản cũ.

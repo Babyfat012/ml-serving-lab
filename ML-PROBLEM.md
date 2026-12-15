@@ -41,7 +41,7 @@
 - Đem so cosine với vector của mọi sản phẩm trong catalog.
 - Lấy top-K, rồi áp bộ lọc (danh mục, có giá, số sao).
 
-Cách trộn điểm ảnh và điểm chữ của sản phẩm *(chốt ở D1)*.
+Cách trộn điểm ảnh và điểm chữ của sản phẩm *(hệ số `a` chốt ở D1)*. Cách tính chi tiết: [`ml/README.md`](ml/README.md).
 
 **Câu hỏi cần trả lời bằng số đo:**
 - **Q1:** CLIP gốc tìm tốt tới đâu trên catalog Amazon? (mốc)
@@ -50,6 +50,11 @@ Cách trộn điểm ảnh và điểm chữ của sản phẩm *(chốt ở D1)
 - **Q4:** Lượng tử hóa int8 trên VM làm mất bao nhiêu chất lượng tìm kiếm?
 
 ## 3. Ứng dụng và UX
+
+**Stack FE: Next.js (App Router) + TypeScript + Tailwind, build ở chế độ static export** (`output: 'export'`).
+- Build trên laptop ra thư mục `out/` (HTML/JS/CSS tĩnh), `scp` lên VM, Nginx phục vụ trực tiếp.
+- **Không chạy Node server (SSR) trên VM**: app không cần SEO hay render phía server, mọi dữ liệu đến từ API FindIt. Một Next.js server sẽ tốn thêm khoảng 100–200 MB RAM trên VM vốn đã chật (mục 8).
+- Lợi ích so với HTML + JS thuần: component, TypeScript, routing, dễ làm UX tốt (skeleton, trạng thái lỗi, responsive).
 
 **Giao diện, ưu tiên điện thoại:**
 
@@ -92,7 +97,7 @@ Cách trộn điểm ảnh và điểm chữ của sản phẩm *(chốt ở D1)
 
 **Catalog** *(chốt ở D0)*:
 - **100–200 nghìn** sản phẩm Electronics có ảnh `MAIN` tải được và có tiêu đề.
-- Giới hạn bởi RAM VM: 200 nghìn × 512 × fp16 ≈ 200 MB.
+- Giới hạn bởi RAM VM: mỗi sản phẩm có **2 vector** (ảnh + tiêu đề). Lưu bằng **faiss int8 (SQ8)**: 200 nghìn × 1024 byte ≈ **196 MiB**. (Đo 2026-12-15: numpy fp32 tốn 782 MiB, quá RAM; numpy fp16 mất 339 ms/truy vấn, quá chậm.)
 - Ưu tiên sản phẩm có nhiều đánh giá (là hàng người ta thật sự mua).
 
 **Ba tập đánh giá, đóng băng sau D0** (trừ E3 làm ở D4):
@@ -162,9 +167,9 @@ Sơ đồ: [`docs/diagrams/findit-architecture.png`](docs/diagrams/findit-archit
 
 | Máy | Vai trò | Chạy gì |
 |---|---|---|
-| **VM test-vm** (luôn bật) | Phục vụ người dùng | Nginx (S8, đã có) → web tĩnh + **API FindIt** (FastAPI + onnxruntime + numpy). **SQLite** (log truy vấn, click, feedback). **Job hằng đêm** (systemd timer): chỉ số online, backup SQLite, xóa ảnh quá 30 ngày. Prometheus (S10, đã có) |
+| **VM test-vm** (luôn bật) | Phục vụ người dùng | Nginx (S8, đã có) → **web Next.js (static export)** + **API FindIt** (FastAPI + onnxruntime + **faiss-cpu SQ8**). **SQLite** (log truy vấn, click, feedback). **Job hằng đêm** (systemd timer): chỉ số online, backup SQLite, xóa ảnh quá 30 ngày. **Prometheus** (S10, đã có): độ trễ, lỗi, RAM của API + cảnh báo |
 | **Colab Pro** | Mọi việc cần GPU | Tải ảnh → embed catalog; fine-tune; đánh giá E1/E2; xuất ONNX int8 → `models/v<n>/` trên Google Drive |
-| **Laptop** | Phát triển, khảo sát | Khảo sát dữ liệu (D0), viết code, kéo model từ Drive rồi `scp` lên VM. **Không cần bật** để app chạy |
+| **Laptop** | Phát triển, khảo sát | Khảo sát dữ liệu (D0), viết code, **build FE** (`next build`), kéo model từ Drive rồi `scp` FE + model lên VM. **Không cần bật** để app chạy |
 
 **Dùng lại từ track S:**
 - Nginx + bench-mode (S8);
@@ -182,7 +187,7 @@ Sơ đồ: [`docs/diagrams/findit-architecture.png`](docs/diagrams/findit-archit
 - **VM:**
   - 2 vCPU QEMU (AVX2), 26 GB disk trống.
   - RAM: được cấp 4096 MiB nhưng có **virtio_balloon**; Linux chỉ thấy 2188–2523 MB, còn trống khoảng 820 MB.
-  - Ước tính FindIt dùng: model int8 284 MiB + vector catalog ≤ 200 MB + FastAPI khoảng 80 MB → **khoảng 560 MiB**. Vừa, nhưng sát.
+  - Ước tính FindIt dùng: model int8 284 MiB + vector catalog SQ8 ≤ 196 MiB + FastAPI khoảng 80 MB → **khoảng 560 MiB**. Vừa, nhưng sát.
 - **Colab:**
   - 200 CU.
   - Ước tính: embed 200 nghìn sản phẩm khoảng 2 CU; fine-tune khoảng 10–20 CU.
@@ -205,9 +210,10 @@ Sơ đồ: [`docs/diagrams/findit-architecture.png`](docs/diagrams/findit-archit
 ## 10. Ngoài phạm vi
 
 - Không crawl web, không cập nhật catalog liên tục (catalog cố định theo phiên bản).
-- Không dùng cơ sở dữ liệu vector chuyên dụng (numpy là đủ cho ≤ 200 nghìn sản phẩm).
+- Không dùng vector DB server (Qdrant, Milvus…). **faiss-cpu** chạy ngay trong process API là đủ cho ≤ 200 nghìn sản phẩm: 8.3 ms/truy vấn trên laptop với 2 luồng.
 - Không dùng LLM trong FindIt. (Ý tưởng sau này: tool tìm sản phẩm cho Open WebUI.)
 - Không làm app native. Web chạy trên điện thoại là đủ.
+- Không chạy Next.js ở chế độ server (SSR) trên VM.
 - Không train từ đầu, không dùng model lớn hơn ViT-B/32 khi chưa chứng minh được là cần.
 
 ## 11. Lộ trình
@@ -237,5 +243,7 @@ Sơ đồ: [`docs/diagrams/findit-architecture.png`](docs/diagrams/findit-archit
 
 ## 14. Nhật ký thay đổi
 
+- 2026-12-15: Sửa ước tính RAM: mỗi sản phẩm có 2 vector, không phải 1. Đo thì thấy numpy fp32 tốn 782 MiB, numpy fp16 chậm 339 ms → chuyển sang **faiss SQ8** (196 MiB, 8.3 ms). Ghép 2 vector thành 1 vector 1024 chiều để trộn điểm chính xác bằng một index (xem `ml/README.md`).
+- 2026-12-15: FE đổi từ HTML + JS thuần sang **Next.js static export** (UX tốt hơn, không tốn RAM VM). Prometheus chỉ lo số đo vận hành (độ trễ, lỗi, RAM, cảnh báo); chỉ số online (CTR, tỉ lệ like) tính từ SQLite, không đẩy vào Prometheus. Sơ đồ bỏ ô Track S (không liên quan FindIt).
 - 2026-12-15: **Bản 2.** Đổi đề tài từ "phân loại danh mục cascade CLIP → LLM" sang **FindIt, tìm sản phẩm bằng ảnh/mô tả**, theo 4 tiêu chí: VM chạy liên tục, GPU Colab, app thật có FE/UX, dữ liệu như cũ. Bỏ cascade và quét τ (tham vọng quá, không tạo giá trị cho người dùng). Sau khi xem 5 mẫu: thêm bước lọc ảnh phụ và tập E3 ảnh tự chụp.
 - 2026-12-14: Bản 1, phân loại danh mục cascade (đã thay).
