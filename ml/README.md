@@ -13,7 +13,7 @@
 1. **Encode** truy vấn bằng CLIP: ảnh đi qua image encoder, chữ đi qua text encoder. Ra 1 embedding 512 chiều, L2-normalize.
 2. Tạo **query vector 1024 chiều** `[a × query | (1 − a) × query]` (xem mục 2).
 3. faiss trả về **top-200** sản phẩm có điểm cao nhất.
-4. Áp **filter** (danh mục, có giá, số sao), giữ **top-20**, trả về FE.
+4. Áp **filter** (danh mục, khoảng giá, số sao) bằng `catalog.db`, giữ **top-20**, trả về FE. Nếu lọc xong còn dưới 20 món (bộ lọc hẹp), tìm lại với top-2000. Index quét toàn bộ catalog mỗi lần, nên lấy nhiều kết quả hơn hầu như không chậm thêm.
 5. Nút "Tìm món tương tự": dùng luôn embedding ảnh của sản phẩm đó làm query, bỏ qua bước 1.
 
 CLIP đặt ảnh và chữ vào **cùng một embedding space**: ảnh tai nghe và câu "wireless earbuds" nằm gần nhau. Nhờ vậy so được mọi chiều: ảnh với ảnh, ảnh với chữ, chữ với ảnh, chữ với chữ.

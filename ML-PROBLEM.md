@@ -56,6 +56,7 @@ Cách trộn điểm ảnh và điểm chữ của sản phẩm *(hệ số `a` 
 - **Không chạy Node server (SSR) trên VM**: app không cần SEO hay render phía server, mọi dữ liệu đến từ API FindIt. Một Next.js server sẽ tốn thêm khoảng 100–200 MB RAM trên VM vốn đã chật (mục 8).
 - Lợi ích so với HTML + JS thuần: component, TypeScript, routing, dễ làm UX tốt (skeleton, trạng thái lỗi, responsive).
 - Icon và font đóng gói cùng app (`lucide-react`, `next/font`), không tải từ CDN lúc chạy.
+- **Thu nhỏ ảnh ngay trên điện thoại trước khi gửi** (cạnh dài ≤ 512 px, JPEG): khoảng 50 KB thay vì 3–12 MB ảnh gốc. Thiếu bước này thì riêng thời gian upload qua 4G đã vượt mục tiêu 2 s. API vẫn tự resize lại, không tin ảnh từ client.
 
 **Thiết kế gốc:** [`docs/design/findit-mockup.html`](docs/design/findit-mockup.html). Bản phác thảo bằng Google Stitch, đã sửa theo đặc tả này. Bảng màu, font và khoảng cách trong `tailwind.config` của mockup chép thẳng sang app. Xem trạng thái: thêm `?state=loading` hoặc `?state=error` vào URL.
 
@@ -205,18 +206,33 @@ Sơ đồ: [`docs/diagrams/findit-architecture.png`](docs/diagrams/findit-archit
   - 2 vCPU QEMU (AVX2), 26 GB disk trống.
   - RAM: được cấp 4096 MiB nhưng có **virtio_balloon**; Linux chỉ thấy 2188–2523 MB, còn trống khoảng 820 MB.
   - Ước tính FindIt dùng: model int8 284 MiB + vector catalog SQ8 ≤ 196 MiB + FastAPI khoảng 80 MB → **khoảng 560 MiB**. Vừa, nhưng sát.
+  - **Đo lại 2026-12-15:** Linux chỉ còn thấy **2050 MB**, trống **687 MB** (balloon thu thêm). Open WebUI chiếm khoảng 680 MB, Prometheus ×2 khoảng 145 MB, enodia 62 MB, dockerd 54 MB. Thêm FindIt 560 MiB thì chỉ còn khoảng 100 MB, **dưới ngưỡng cảnh báo 300 MB** → hiện tại **chưa đủ chỗ** cho cả Open WebUI lẫn FindIt. Phải chốt một trong ba trước D2: admin đặt mức balloon tối thiểu, hoặc chỉ bật Open WebUI khi cần, hoặc giảm catalog/model.
 - **Colab:**
   - 200 CU.
   - Ước tính: embed 200 nghìn sản phẩm khoảng 2 CU; fine-tune khoảng 10–20 CU.
   - **Trần cho Track D: 40 CU.**
   - Mức CU/giờ thật kiểm tra trong bảng Resources của Colab.
+  - Tải và resize ảnh làm trên **runtime CPU** (hoặc laptop), không làm trên runtime GPU: việc này chờ mạng là chính, chạy trên GPU chỉ phí CU. GPU chỉ bật lúc embed và fine-tune.
+  - Cache ảnh 224 px trên Google Drive: 200 nghìn ảnh khoảng 3 GB. Drive miễn phí có 15 GB, nên catalog lớn hơn khoảng 800 nghìn món thì không cache hết được.
 - **Laptop:** 12 CPU, 14 GiB RAM, 72 GB disk trống. GPU dành cho vLLM, không dùng cho FindIt.
+
+**Kịch bản VM x2 (4 vCPU, 8 GiB):** kiến trúc giữ nguyên, chỉ đổi tham số.
+
+| Tham số | Hiện tại (2 vCPU, ~2 GB thấy được) | VM x2 |
+|---|---|---|
+| Chạy chung Open WebUI + FindIt + Prometheus | ❌ Thiếu khoảng 200 MB so với ngưỡng an toàn | ✅ Dư vài GB |
+| Catalog | ≤ 200 nghìn | **500 nghìn** (index SQ8 khoảng 0.5 GB). Trần thật nằm ở Colab/Drive (tải ảnh, cache), không phải ở VM |
+| Model trên VM | CLIP B/32 int8 (Q4 phải trả lời) | Được chọn fp32 (đỉnh khoảng 766 MiB) nếu int8 mất chất lượng. Có thể thử model lớn hơn (ví dụ ViT-B/16) cho truy vấn, *đo ở D1* |
+| Nhiều người dùng cùng lúc | Khoảng 1–2 truy vấn ảnh song song | Khoảng 2–4. Một process, chạy song song bằng thread, không nhân bản model |
+| Không đổi | Colab 40 CU, Drive 15 GB, đường mạng, dữ liệu, license | |
+
+Điều kiện: **thêm 4 GiB chỉ có ích khi balloon không thu lại**. Đề nghị admin cấp RAM cố định, hoặc đặt mức tối thiểu, có giá trị hơn tăng con số danh nghĩa.
 
 ## 9. Rủi ro
 
 | Rủi ro | Xử lý |
 |---|---|
-| RAM VM bị balloon thu hồi thêm → OOM | Hỏi admin đặt mức tối thiểu ≥ 3 GiB. Cảnh báo Prometheus khi `MemAvailable` < 300 MB. Giảm catalog hoặc tắt Open WebUI nếu cần |
+| RAM VM bị balloon thu hồi thêm → OOM (**đã xảy ra:** 2.5 GB → 2.05 GB) | Hỏi admin đặt mức tối thiểu ≥ 3 GiB. Cảnh báo Prometheus khi `MemAvailable` < 300 MB. Giảm catalog hoặc tắt Open WebUI nếu cần |
 | Link ảnh Amazon chết (catalog hoặc lúc hiển thị) | D0 đo tỉ lệ. Catalog chỉ giữ sản phẩm có ảnh tải được. FE có ảnh dự phòng |
 | Ảnh phụ không giống ảnh thật → E2 lạc quan giả | Lọc ảnh phụ ở D0. E3 (ảnh tự chụp) là thước đo thật |
 | Món người dùng chụp không có trong catalog (catalog cũ, 2023) | Định nghĩa thành công là "đúng loại", không phải "đúng món". UI nói rõ "sản phẩm tương tự" |
@@ -261,6 +277,7 @@ Sơ đồ: [`docs/diagrams/findit-architecture.png`](docs/diagrams/findit-archit
 
 ## 14. Nhật ký thay đổi
 
+- 2026-12-15: Rà soát tài nguyên: VM chỉ còn thấy 2050 MB, trống 687 MB, không đủ chạy chung Open WebUI + FindIt. Thêm kịch bản VM x2. Thu nhỏ ảnh trên điện thoại trước khi upload. Tải ảnh trên runtime CPU. Lọc xong thiếu kết quả thì tìm lại với top-2000.
 - 2026-12-15: Thêm thiết kế gốc `docs/design/findit-mockup.html` (Google Stitch, đã sửa: bỏ "% match", mỗi lần một loại truy vấn, link Amazon, mở camera, ô tick cho phép giữ ảnh, sản phẩm thiếu giá, trạng thái đang tải/lỗi). Thêm `catalog.db` vào `models/v<n>/`. Thêm D6: tìm bằng ảnh + chữ cùng lúc. Ô "Amazon image CDN" trong sơ đồ đổi thành "Product image URLs": dataset chỉ có link ảnh.
 - 2026-12-15: Sửa ước tính RAM: mỗi sản phẩm có 2 vector, không phải 1. Đo thì thấy numpy fp32 tốn 782 MiB, numpy fp16 chậm 339 ms → chuyển sang **faiss SQ8** (196 MiB, 8.3 ms). Ghép 2 vector thành 1 vector 1024 chiều để trộn điểm chính xác bằng một index (xem `ml/README.md`).
 - 2026-12-15: FE đổi từ HTML + JS thuần sang **Next.js static export** (UX tốt hơn, không tốn RAM VM). Prometheus chỉ lo số đo vận hành (độ trễ, lỗi, RAM, cảnh báo); chỉ số online (CTR, tỉ lệ like) tính từ SQLite, không đẩy vào Prometheus. Sơ đồ bỏ ô Track S (không liên quan FindIt).
