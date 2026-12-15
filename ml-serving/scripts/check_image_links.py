@@ -1,6 +1,6 @@
 """D0.3: lấy ngẫu nhiên 1.000 link ảnh MAIN (seed cố định), tối đa 8 request song song, đếm % trả 200.
 
-Chạy trên laptop (sau d0_survey.py):  uv run python ml-serving/scripts/d0_links.py
+Chạy trên laptop (sau survey_meta.py):  uv run python ml-serving/scripts/check_image_links.py
 """
 import argparse
 from collections import Counter

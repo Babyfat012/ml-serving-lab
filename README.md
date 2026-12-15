@@ -88,7 +88,7 @@ Repo này gồm hai dự án chạy model trên phần cứng nhỏ, dùng chung
 | Laptop và vLLM | [S0 môi trường](llm-serving/docs/S0.md) · [S1 vLLM](llm-serving/docs/S1.md) |
 | Đo hiệu năng | [S2 một request](llm-serving/docs/S2.md) · [S3 nhiều request](llm-serving/docs/S3.md) · [S4 kiểm chứng và SLO](llm-serving/docs/S4.md) · [S9 đo qua VM](llm-serving/docs/S9.md) |
 | VM và vận hành | [S5 bảo mật](llm-serving/docs/S5.md) · [S6 tunnel](llm-serving/docs/S6.md) · [S7 Open WebUI](llm-serving/docs/S7.md) · [S8 Nginx](llm-serving/docs/S8.md) · [S10 Prometheus](llm-serving/docs/S10.md) |
-| FindIt | [D0 khảo sát dữ liệu](ml-serving/docs/D0.md) · [Cách tìm kiếm](ml-serving/docs/search.md) · [Sơ đồ](ml-serving/docs/diagrams/findit-architecture.png) · [Thiết kế FE](ml-serving/docs/design/findit-mockup.html) |
+| FindIt | [Chuẩn bị dữ liệu (D0)](ml-serving/docs/data-prep.md) · [Cách tìm kiếm](ml-serving/docs/search.md) · [Sơ đồ](ml-serving/docs/diagrams/findit-architecture.png) · [Thiết kế FE](ml-serving/docs/design/findit-mockup.html) |
 
 ## Chạy thử
 
@@ -103,4 +103,4 @@ uv run python llm-serving/bench/bench.py --prompt-tokens 1024 --concurrency 1,8,
 uv run python llm-serving/bench/plot.py                                              # vẽ plot.png
 ```
 
-Phần VM (tunnel, Open WebUI, Nginx, Prometheus) làm theo thứ tự [S5](llm-serving/docs/S5.md) → [S10](llm-serving/docs/S10.md). FindIt bắt đầu từ [D0](ml-serving/docs/D0.md), tải dữ liệu vào `ml-serving/data/raw/`.
+Phần VM (tunnel, Open WebUI, Nginx, Prometheus) làm theo thứ tự [S5](llm-serving/docs/S5.md) → [S10](llm-serving/docs/S10.md). FindIt bắt đầu từ [chuẩn bị dữ liệu](ml-serving/docs/data-prep.md), tải dữ liệu vào `ml-serving/data/raw/`.

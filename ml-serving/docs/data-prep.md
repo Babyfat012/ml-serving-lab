@@ -35,8 +35,8 @@ Script đọc file nén theo từng phần (100 nghìn dòng một lần, không
 
 ```bash
 uv sync --group ml                          # cài pandas, pyarrow (một lần)
-uv run python ml-serving/scripts/d0_survey.py               # khoảng 5–10 phút
-uv run python ml-serving/scripts/d0_survey.py --stats-only  # chỉ in lại thống kê
+uv run python ml-serving/scripts/survey_meta.py               # khoảng 5–10 phút
+uv run python ml-serving/scripts/survey_meta.py --stats-only  # chỉ in lại thống kê
 ```
 
 **Đọc kết quả:**
@@ -52,7 +52,7 @@ uv run python ml-serving/scripts/d0_survey.py --stats-only  # chỉ in lại th�
 Dataset từ 2023, nên một số link ảnh có thể đã chết. Bước này lấy ngẫu nhiên 1.000 link MAIN (seed 0), gửi 8 request song song, đếm số link trả 200.
 
 ```bash
-uv run python ml-serving/scripts/d0_links.py                # khoảng 1–2 phút
+uv run python ml-serving/scripts/check_image_links.py                # khoảng 1–2 phút
 ```
 
 **Đọc kết quả:**
@@ -65,10 +65,17 @@ uv run python ml-serving/scripts/d0_links.py                # khoảng 1–2 ph�
 
 Ảnh phụ thường là infographic hoặc sơ đồ kích thước, không giống ảnh người dùng tự chụp. Bước này cần một quy tắc để giữ ảnh chụp thật và bỏ phần còn lại.
 
-1. Script lấy ngẫu nhiên 200 ảnh phụ và tải về `ml-serving/data/d0_label/`.
-2. **Bạn gán nhãn tay**: `photo` (ảnh chụp sản phẩm) hoặc `other` (infographic, sơ đồ, nhiều chữ).
-3. Chạy CLIP zero-shot trên CPU laptop: so điểm của câu "a photo of a product" với "an infographic with text".
-4. Chọn ngưỡng sao cho precision của nhãn `photo` cao: thà bỏ sót ảnh tốt còn hơn để lọt infographic vào E2.
+```bash
+uv run python ml-serving/scripts/label_images.py prepare   # lấy 200 ảnh phụ (seed 0, mỗi sản phẩm 1 ảnh), tạo trang gán nhãn
+xdg-open ml-serving/data/labels/index.html
+# gán xong, bấm "Tải labels.csv", lưu vào ml-serving/data/labels/labels.csv
+uv run python ml-serving/scripts/label_images.py score     # CLIP ViT-B/32 trên CPU, bảng precision/recall theo ngưỡng
+```
+
+1. **Gán nhãn tay** trên trang `index.html`: phím **P** = ảnh chụp sản phẩm (`photo`), **O** = infographic, sơ đồ, nhiều chữ (`other`). Mũi tên trái/phải để lùi/tới. Nhãn tự lưu trong trình duyệt, đóng trang mở lại vẫn còn. Khoảng 10–15 phút.
+2. `score` so điểm CLIP của câu "a photo of a product" với "an infographic with text", ra `p_photo` cho từng ảnh.
+3. Chọn ngưỡng sao cho precision của nhãn `photo` cao: thà bỏ sót ảnh tốt còn hơn để lọt infographic vào E2. Chạy thử trên 12 ảnh thấy `p_photo` dồn sát 1.0 (cả 12 ảnh đều từ 0.82 trở lên; hai ảnh infographic xem tay có điểm 0.82 và 0.93), nên bảng quét ngưỡng theo phân vị.
+4. Precision vẫn thấp ở mọi ngưỡng thì phải đổi câu mô tả (prompt), hoặc thêm luật như "ảnh có nhiều chữ" trước khi chốt.
 
 **Xong khi:** có quy tắc lọc, kèm precision/recall đo trên 200 nhãn.
 

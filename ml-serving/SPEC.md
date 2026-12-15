@@ -253,7 +253,7 @@ Sơ đồ: [`docs/diagrams/findit-architecture.png`](docs/diagrams/findit-archit
 
 | Phase | Làm gì | Xong khi |
 |---|---|---|
-| **D0** | Tải `meta_Electronics`. Đo: % có ảnh MAIN, % link sống (mẫu 1.000), % có giá, phân phối danh mục, ảnh phụ có chữ/sơ đồ. **Chốt catalog, cách rút gọn tiêu đề (E1), cách lọc ảnh phụ (E2); đóng băng E1/E2** | `docs/D0.md` đủ số; mục 4 hết *(chốt ở D0)* |
+| **D0** | Tải `meta_Electronics`. Đo: % có ảnh MAIN, % link sống (mẫu 1.000), % có giá, phân phối danh mục, ảnh phụ có chữ/sơ đồ. **Chốt catalog, cách rút gọn tiêu đề (E1), cách lọc ảnh phụ (E2); đóng băng E1/E2** | `docs/data-prep.md` đủ số; mục 4 hết *(chốt ở D0)* |
 | **D1** | Colab: embed catalog bằng CLIP v0, đo E1/E2 + baseline BM25. Chốt cách trộn điểm ảnh/chữ. Trả lời **Q1** | Bảng Recall@K; `models/v0/` trên Drive; số CU |
 | **D2** | **App v1 trên VM:** API + FE + SQLite + metric Prometheus, sau Nginx. Đo độ trễ và RAM, trả lời **Q4** | Bạn dùng được trên điện thoại qua `ssh -L`; đạt mục tiêu ở mục 6 |
 | **D3** | Colab: fine-tune → v1, so với v0 theo điều kiện deploy. Deploy hoặc giữ nguyên, có ghi lý do. Trả lời **Q2** | `models/v1/card.md` + quyết định; rollback thử được |

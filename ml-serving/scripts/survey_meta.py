@@ -1,7 +1,7 @@
 """D0.2: đọc stream meta_Electronics.jsonl.gz → ml-serving/data/meta.parquet, in thống kê.
 
-Chạy trên laptop:  uv run python ml-serving/scripts/d0_survey.py
-Chỉ in lại thống kê (đã có parquet):  uv run python ml-serving/scripts/d0_survey.py --stats-only
+Chạy trên laptop:  uv run python ml-serving/scripts/survey_meta.py
+Chỉ in lại thống kê (đã có parquet):  uv run python ml-serving/scripts/survey_meta.py --stats-only
 """
 import argparse
 import gzip
