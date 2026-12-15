@@ -33,14 +33,14 @@ score = a × cosine(query, ảnh sản phẩm) + (1 − a) × cosine(query, tiê
 - **Hai giá trị `a` riêng:** `a_photo` cho truy vấn ảnh, `a_text` cho truy vấn chữ. Lý do là *modality gap* của CLIP: cosine giữa ảnh và chữ thường thấp hơn hẳn cosine giữa ảnh và ảnh, nên hai phần của điểm có thang đo khác nhau.
 - **Vì sao ghép thành vector 1024 chiều:** dot product của `[a × query | (1 − a) × query]` với `[ảnh | tiêu đề]` cho ra **đúng** công thức trên. Chỉ cần một index, và đổi `a` lúc truy vấn được mà không phải build lại index.
 
-## 3. Tuning `a` (D1)
+## 3. Tuning `a`
 
 - **Cách làm:** grid search `a` từ 0 tới 1, bước 0.05.
 - **Đo trên tập nào:** **tập val**, tách ra từ sản phẩm train. **Không bao giờ dùng E1/E2** để tune, vì hai tập này đóng băng để báo cáo.
 - **Chọn giá trị nào:** giá trị có Recall@10 cao nhất. Nếu hòa thì lấy MRR cao hơn. Nếu vẫn hòa thì lấy giá trị gần 0.5 hơn (an toàn hơn khi gặp dữ liệu thật).
 - **Tune riêng cho từng loại truy vấn:** ra `a_photo` và `a_text`.
 - **Báo cáo:** đường cong Recall@10 theo `a`, rồi kết quả trên E1/E2 với giá trị đã chốt.
-- Giá trị `a_photo`, `a_text`: *(chốt ở D1)*.
+- Giá trị `a_photo`, `a_text`: *(chốt ở bước baseline)*.
 
 ## 4. Bộ nhớ và tốc độ
 
@@ -78,7 +78,7 @@ RAM của index = số sản phẩm × 1024 chiều × số byte mỗi chiều
 | **Like rate** | like / (like + dislike) |
 | **Vị trí click trung bình** | Càng nhỏ càng tốt: người dùng tìm thấy món cần ở gần đầu danh sách |
 
-## 6. Fine-tune CLIP (D3)
+## 6. Fine-tune CLIP
 
 - **Dữ liệu:** cặp (ảnh, tiêu đề) của **sản phẩm train**. Ảnh là ảnh `MAIN` hoặc ảnh phụ đã lọc. Sản phẩm thuộc E1/E2 không bao giờ có trong dữ liệu train.
 - **Loss: contrastive (InfoNCE đối xứng)**, giống cách CLIP được train gốc.
@@ -86,10 +86,10 @@ RAM của index = số sản phẩm × 1024 chiều × số byte mỗi chiều
   - B−1 tiêu đề còn lại đóng vai **negative**.
   - Batch càng lớn thì càng nhiều negative, model học phân biệt tốt hơn, nhưng tốn VRAM hơn.
 - **Temperature:** một tham số học được, điều chỉnh độ "gắt" khi so điểm.
-- **Hyperparameter** (batch size, learning rate, số epoch): *(chốt ở D3, theo VRAM của GPU Colab)*.
+- **Hyperparameter** (batch size, learning rate, số epoch): *(chốt ở bước fine-tune, theo VRAM của GPU Colab)*.
 - **Sau khi train:** encode lại toàn bộ catalog bằng model mới, build index mới, đánh giá lại trên E1/E2.
 
-## 7. Điều kiện deploy model mới (D3)
+## 7. Điều kiện deploy model mới
 
 Model mới chỉ được deploy khi **đạt cả 4 điều kiện**:
 
@@ -97,7 +97,7 @@ Model mới chỉ được deploy khi **đạt cả 4 điều kiện**:
 |---|---|
 | Recall@10 trên **E2** (tìm bằng ảnh) | **Tăng**, và tăng thật (xem bên dưới) |
 | Recall@10 trên **E1** (tìm bằng chữ) | Không giảm quá **1 điểm %** |
-| Latency p95 trên VM | Vẫn đạt SLO *(chốt ở D2)* |
+| Latency p95 trên VM | Vẫn đạt SLO *(chốt ở bước dựng app)* |
 | RAM peak của API | ≤ 600 MiB |
 
 **"Tăng thật" nghĩa là gì:** E1/E2 chỉ có vài nghìn truy vấn, nên chênh lệch nhỏ có thể chỉ là ngẫu nhiên. Dùng **bootstrap**:

@@ -1,4 +1,4 @@
-"""D0.3: lấy ngẫu nhiên 1.000 link ảnh MAIN (seed cố định), tối đa 8 request song song, đếm % trả 200.
+"""Lấy ngẫu nhiên 1.000 link ảnh MAIN (seed cố định), tối đa 8 request song song, đếm % trả 200.
 
 Chạy trên laptop (sau survey_meta.py):  uv run python ml-serving/scripts/check_image_links.py
 """

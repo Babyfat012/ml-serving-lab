@@ -1,4 +1,4 @@
-"""D0.4: lọc ảnh phụ. Gán nhãn tay 200 ảnh phụ, rồi chọn ngưỡng CLIP zero-shot theo nhãn đó.
+"""Lọc ảnh phụ. Gán nhãn tay 200 ảnh phụ, rồi chọn ngưỡng CLIP zero-shot theo nhãn đó.
 
 Chạy trên laptop (sau survey_meta.py):
     uv run python ml-serving/scripts/label_images.py prepare   # tải 200 ảnh + tạo trang gán nhãn
@@ -19,7 +19,7 @@ DATA = Path(__file__).parent.parent / "data"
 OUT = DATA / "labels"
 PROMPTS = ["a photo of a product", "an infographic with text"]  # chỉ số 0 = ảnh chụp thật
 
-PAGE = """<!DOCTYPE html><meta charset="utf-8"><title>D0.4 gán nhãn</title>
+PAGE = """<!DOCTYPE html><meta charset="utf-8"><title>Gán nhãn ảnh phụ</title>
 <style>body{font:16px sans-serif;margin:20px;text-align:center}img{max-height:70vh;max-width:90vw}
 .b{font-size:20px;padding:8px 20px;margin:6px}</style>
 <p id="pos"></p><img id="im"><p id="lab"></p>

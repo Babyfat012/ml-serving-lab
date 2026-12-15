@@ -1,11 +1,11 @@
-# D0: khảo sát dữ liệu, chốt catalog và tập đánh giá
+# Chuẩn bị dữ liệu: khảo sát, chốt catalog và tập đánh giá
 
 > Chạy hết trên 💻 laptop, không tốn CU. Đặc tả: [`SPEC.md`](../SPEC.md) mục 4. Kế hoạch: [`PLAN.md`](../PLAN.md) mục 3.
 > `ml-serving/data/` không vào git. Mọi lệnh chạy ở thư mục gốc repo.
 
 ## Mục tiêu
 
-Đi từ file thô 1.6 triệu sản phẩm tới các file **đóng băng** mà D1–D3 dùng:
+Đi từ file thô 1.6 triệu sản phẩm tới các file **đóng băng** mà các bước baseline và fine-tune dùng:
 
 | File | Nội dung |
 |---|---|
@@ -14,7 +14,7 @@
 | `ml-serving/data/e2.parquet` | khoảng 2.000 truy vấn ảnh (ảnh phụ đã lọc) → đáp án |
 | `ml-serving/data/splits.json` | chia train / val / test theo `parent_asin`, có seed và sha256 |
 
-## D0.1: tải dữ liệu
+## Tải dữ liệu
 
 Server của UCSD chậm (khoảng 11 MB/phút) và hay ngắt giữa chừng. `wget -c` tải tiếp từ chỗ dừng, `--tries=0` thử lại mãi.
 
@@ -28,7 +28,7 @@ cd -
 
 **Xong khi:** file khoảng 1.31 GB và `gzip -t` không báo lỗi.
 
-## D0.2: khảo sát → `meta.parquet`
+## Khảo sát → `meta.parquet`
 
 Script đọc file nén theo từng phần (100 nghìn dòng một lần, không nạp hết vào RAM) và chỉ giữ các cột cần dùng:
 `parent_asin`, `title`, `store`, `categories`, `price`, `average_rating`, `rating_number`, `main_img` (link ảnh MAIN), `other_imgs` (link ảnh phụ).
@@ -47,7 +47,7 @@ uv run python ml-serving/scripts/survey_meta.py --stats-only  # chỉ in lại t
 
 **Xong khi:** có `ml-serving/data/meta.parquet` và đã chép bảng thống kê vào mục Kết quả.
 
-## D0.3: link ảnh còn sống không
+## Link ảnh còn sống không
 
 Dataset từ 2023, nên một số link ảnh có thể đã chết. Bước này lấy ngẫu nhiên 1.000 link MAIN (seed 0), gửi 8 request song song, đếm số link trả 200.
 
@@ -57,11 +57,11 @@ uv run python ml-serving/scripts/check_image_links.py                # khoảng 
 
 **Đọc kết quả:**
 - ≥ 95% sống: dùng link gốc như kế hoạch.
-- Dưới 90%: phải lọc link chết khi chốt catalog (D0.5), và D1 ghi lại % tải lỗi.
+- Dưới 90%: phải lọc link chết khi chốt catalog, và bước baseline ghi lại % tải lỗi.
 
 **Xong khi:** có con số % link sống.
 
-## D0.4: lọc ảnh phụ (để làm truy vấn E2)
+## Lọc ảnh phụ (để làm truy vấn E2)
 
 Ảnh phụ thường là infographic hoặc sơ đồ kích thước, không giống ảnh người dùng tự chụp. Bước này cần một quy tắc để giữ ảnh chụp thật và bỏ phần còn lại.
 
@@ -79,25 +79,25 @@ uv run python ml-serving/scripts/label_images.py score     # CLIP ViT-B/32 trên
 
 **Xong khi:** có quy tắc lọc, kèm precision/recall đo trên 200 nhãn.
 
-## D0.5: chốt catalog
+## Chốt catalog
 
 Điều kiện chọn sản phẩm: có MAIN còn sống, có tiêu đề. Sắp theo `rating_number` giảm dần, lấy **200 nghìn** (500 nghìn nếu VM được nâng x2). Đánh `id` từ 0 theo thứ tự đó.
 
 **Xong khi:** có `catalog.parquet`, kèm thống kê phân bố danh mục của catalog.
 
-## D0.6: E1, chữ → sản phẩm
+## E1, chữ → sản phẩm
 
 Rút gọn tiêu đề thành câu truy vấn: bỏ tên thương hiệu (`store`), bỏ các token vừa có chữ vừa có số (mã model), giữ khoảng 8 từ đầu. Chọn khoảng 2.000 sản phẩm trong catalog.
 
 **Xong khi:** có `e1.parquet`. Đọc tay 20 dòng ngẫu nhiên để chắc câu truy vấn trông giống câu người ta gõ.
 
-## D0.7: E2, ảnh → sản phẩm
+## E2, ảnh → sản phẩm
 
-Chọn khoảng 2.000 sản phẩm trong catalog có ảnh phụ qua được bộ lọc D0.4. Với mỗi sản phẩm, lấy một ảnh phụ làm truy vấn. Ảnh truy vấn không được đưa vào index.
+Chọn khoảng 2.000 sản phẩm trong catalog có ảnh phụ qua được bộ lọc ảnh phụ ở trên. Với mỗi sản phẩm, lấy một ảnh phụ làm truy vấn. Ảnh truy vấn không được đưa vào index.
 
 **Xong khi:** có `e2.parquet`.
 
-## D0.8: chia tập và đóng băng
+## Chia tập và đóng băng
 
 Chia theo `parent_asin`, seed cố định:
 - **test** = mọi sản phẩm thuộc E1 hoặc E2;
@@ -108,11 +108,11 @@ Sản phẩm test **không bao giờ** xuất hiện trong dữ liệu train, nh
 
 **Xong khi:** có `splits.json` (seed + sha256 của từng file). Từ đây không sửa các file trên nữa.
 
-## D0.9: chốt D0
+## Chốt bước này
 
 - Điền mục Kết quả bên dưới.
-- Sửa các ô *(chốt ở D0)* trong `SPEC.md` mục 4, ghi vào nhật ký thay đổi của file đó.
-- Tải các file parquet và `splits.json` lên Google Drive để Colab dùng ở D1.
+- Sửa các ô *(chốt khi chuẩn bị dữ liệu)* trong `SPEC.md` mục 4, ghi vào nhật ký thay đổi của file đó.
+- Tải các file parquet và `splits.json` lên Google Drive để Colab dùng ở bước baseline.
 - Commit, ví dụ: `git commit -m "docs(d0): data survey results and frozen eval sets"`.
 
 ## Kết quả

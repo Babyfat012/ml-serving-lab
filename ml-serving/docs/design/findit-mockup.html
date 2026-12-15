@@ -782,14 +782,14 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         activeQueryLabel.textContent = file.name;
         activePhotoBox.hidden = false;
         photoModal.hidden = true;
-        searchInput.value = ''; // v1: photo OR text
+        searchInput.value = ''; // one query type at a time: photo OR text
         latencyEl.textContent = '54 ms · top-20';
         fakeSearch('Updated visual query');
       });
 
       document.getElementById('search-form').addEventListener('submit', (e) => {
         e.preventDefault();
-        activePhotoBox.hidden = true; // v1: text replaces the photo query
+        activePhotoBox.hidden = true; // text replaces the photo query
         latencyEl.textContent = '52 ms · top-20';
         fakeSearch('Updated top-20 results');
       });

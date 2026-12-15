@@ -1,6 +1,6 @@
 # Bài toán Track D: FindIt, tìm sản phẩm điện tử bằng ảnh chụp hoặc mô tả
 
-> **Đây là nguồn tham chiếu (source of truth) cho Track D.** Mọi phase D0–D5 đều bám vào file này. Muốn đổi định nghĩa, metric hay ràng buộc nào: sửa file này trước, ghi vào **Nhật ký thay đổi**, rồi mới làm.
+> **Đây là nguồn tham chiếu (source of truth) cho Track D.** Mọi bước trong lộ trình đều bám vào file này. Muốn đổi định nghĩa, metric hay ràng buộc nào: sửa file này trước, ghi vào **Nhật ký thay đổi**, rồi mới làm.
 >
 > Trạng thái: **bản 2 (2026-12-15)**. Các ô ghi *(chốt ở Dx)* là chỗ cố tình để trống, phải đo xong mới điền.
 >
@@ -41,7 +41,7 @@
 - Đem so cosine với vector của mọi sản phẩm trong catalog.
 - Lấy top-K, rồi áp bộ lọc (danh mục, có giá, số sao).
 
-Cách trộn điểm ảnh và điểm chữ của sản phẩm *(hệ số `a` chốt ở D1)*. Cách tính chi tiết: [`docs/search.md`](docs/search.md).
+Cách trộn điểm ảnh và điểm chữ của sản phẩm *(hệ số `a` chốt ở bước baseline)*. Cách tính chi tiết: [`docs/search.md`](docs/search.md).
 
 **Câu hỏi cần trả lời bằng số đo:**
 - **Q1:** CLIP gốc tìm tốt tới đâu trên catalog Amazon? (mốc)
@@ -65,7 +65,7 @@ Những chỗ đã sửa so với bản Stitch:
 | Chỗ | Đã sửa thành | Lý do |
 |---|---|---|
 | Nhãn "96% match" | Chỉ còn nhãn "Top match" ở kết quả đầu | Điểm cosine không phải phần trăm (giữa ảnh và chữ thường chỉ 0.2–0.35) |
-| Truy vấn ảnh + chữ cùng lúc | v1: **mỗi lần một loại**. Chọn ảnh thì xóa chữ, gõ chữ thì bỏ ảnh | Chưa có tập đánh giá cho kiểu ghép. Để mở rộng sau (mục 11, D6) |
+| Truy vấn ảnh + chữ cùng lúc | Bản đầu: **mỗi lần một loại**. Chọn ảnh thì xóa chữ, gõ chữ thì bỏ ảnh | Chưa có tập đánh giá cho kiểu ghép. Để mở rộng sau (mục 11, bước tìm ảnh + chữ) |
 | "Embedded locally" | "Processed on our server · photo not stored by default" | CLIP chạy trên VM, không chạy trong trình duyệt |
 | Thẻ không bấm được | Tiêu đề là link tới `amazon.com/dp/<parent_asin>`, ghi nhận click | Cần để đo CTR |
 | Ô chọn ảnh | Thêm `capture="environment"` | Điện thoại mở thẳng camera sau |
@@ -83,7 +83,7 @@ Những chỗ đã sửa so với bản Stitch:
 | **Trạng thái** | Đang tìm: khung xương (skeleton). Không có kết quả tốt: gợi ý chụp lại gần hơn, đủ sáng. Lỗi: thông báo rõ ràng, không treo |
 
 **Mục tiêu UX:**
-- Từ lúc bấm chụp tới lúc thấy kết quả **≤ 2 s** trên 4G *(chốt ở D2 bằng số đo)*.
+- Từ lúc bấm chụp tới lúc thấy kết quả **≤ 2 s** trên 4G *(chốt ở bước dựng app bằng số đo)*.
 - Dùng được bằng một tay.
 - Không cần đăng nhập ở giai đoạn đầu.
 
@@ -109,20 +109,20 @@ Những chỗ đã sửa so với bản Stitch:
 **Nhìn thử 20.000 sản phẩm đầu file (2026-12-15; chưa phải mẫu ngẫu nhiên):**
 - `categories` không rỗng: **92.9%**.
 - Có ảnh `MAIN` + ít nhất 1 ảnh phụ: **84.1%**.
-- `price` rỗng: 3/5 mẫu xem tay → **phải đo tỉ lệ ở D0**.
+- `price` rỗng: 3/5 mẫu xem tay → **phải đo tỉ lệ ở bước chuẩn bị dữ liệu**.
 - **Ảnh phụ thường là ảnh chú thích, sơ đồ kích thước, có chữ**, không giống ảnh người dùng tự chụp. Ảnh `MAIN` đôi khi là ảnh ghép.
 
-**Catalog** *(chốt ở D0)*:
+**Catalog** *(chốt khi chuẩn bị dữ liệu)*:
 - **100–200 nghìn** sản phẩm Electronics có ảnh `MAIN` tải được và có tiêu đề.
 - Giới hạn bởi RAM VM: mỗi sản phẩm có **2 vector** (ảnh + tiêu đề). Lưu bằng **faiss int8 (SQ8)**: 200 nghìn × 1024 byte ≈ **196 MiB**. (Đo 2026-12-15: numpy fp32 tốn 782 MiB, quá RAM; numpy fp16 mất 339 ms/truy vấn, quá chậm.)
 - Ưu tiên sản phẩm có nhiều đánh giá (là hàng người ta thật sự mua).
 
-**Ba tập đánh giá, đóng băng sau D0** (trừ E3 làm ở D4):
+**Ba tập đánh giá, đóng băng sau bước chuẩn bị dữ liệu** (trừ E3 làm ở bước vận hành):
 
 | Tập | Truy vấn | Đáp án | Đo cái gì |
 |---|---|---|---|
-| **E1: chữ → sản phẩm** | Tiêu đề rút gọn của sản phẩm (bỏ thương hiệu và mã model) *(cách rút gọn chốt ở D0)* | Đúng sản phẩm đó | Tìm bằng mô tả |
-| **E2: ảnh → sản phẩm** | Một ảnh phụ **đã lọc**, bỏ ảnh sơ đồ/nhiều chữ *(cách lọc chốt ở D0)*. Ảnh truy vấn không nằm trong index | Đúng sản phẩm đó | Tìm bằng ảnh, trong điều kiện ảnh đẹp |
+| **E1: chữ → sản phẩm** | Tiêu đề rút gọn của sản phẩm (bỏ thương hiệu và mã model) *(cách rút gọn chốt ở bước chuẩn bị dữ liệu)* | Đúng sản phẩm đó | Tìm bằng mô tả |
+| **E2: ảnh → sản phẩm** | Một ảnh phụ **đã lọc**, bỏ ảnh sơ đồ/nhiều chữ *(cách lọc chốt ở bước chuẩn bị dữ liệu)*. Ảnh truy vấn không nằm trong index | Đúng sản phẩm đó | Tìm bằng ảnh, trong điều kiện ảnh đẹp |
 | **E3: ảnh thật** | **~100 ảnh tự chụp** đồ điện tử thật bằng điện thoại | Người chấm tay: top-5 có món **đúng loại** không | Khoảng cách giữa ảnh studio và ảnh thật (Q3) |
 
 **Chia cho fine-tune:**
@@ -161,7 +161,7 @@ Những chỗ đã sửa so với bản Stitch:
 - **Recall@1, Recall@10, MRR**.
 - E3: **Success@5** (người chấm).
 
-**Hệ thống** (đo bằng phương pháp `bench.py`, chốt ở D2):
+**Hệ thống** (đo bằng phương pháp `bench.py`, chốt ở bước dựng app):
 
 | Metric | Mục tiêu ban đầu |
 |---|---|
@@ -187,7 +187,7 @@ Sơ đồ: [`docs/diagrams/findit-architecture.png`](docs/diagrams/findit-archit
 |---|---|---|
 | **VM test-vm** (luôn bật) | Phục vụ người dùng | Nginx (S8, đã có) → **web Next.js (static export)** + **API FindIt** (FastAPI + onnxruntime + **faiss-cpu SQ8**, tra thông tin sản phẩm trong `catalog.db`). **SQLite** (log truy vấn, click, feedback). **Job hằng đêm** (systemd timer): chỉ số online, backup SQLite, xóa ảnh quá 30 ngày. **Prometheus** (S10, đã có): độ trễ, lỗi, RAM của API + cảnh báo |
 | **Colab Pro** | Mọi việc cần GPU | Tải ảnh → embed catalog; fine-tune; đánh giá E1/E2; xuất ONNX int8 → `models/v<n>/` trên Google Drive |
-| **Laptop** | Phát triển, khảo sát | Khảo sát dữ liệu (D0), viết code, **build FE** (`next build`), kéo model từ Drive rồi `scp` FE + model lên VM. **Không cần bật** để app chạy |
+| **Laptop** | Phát triển, khảo sát | Khảo sát dữ liệu, viết code, **build FE** (`next build`), kéo model từ Drive rồi `scp` FE + model lên VM. **Không cần bật** để app chạy |
 
 **Dùng lại từ track S:**
 - Nginx + bench-mode (S8);
@@ -206,7 +206,7 @@ Sơ đồ: [`docs/diagrams/findit-architecture.png`](docs/diagrams/findit-archit
   - 2 vCPU QEMU (AVX2), 26 GB disk trống.
   - RAM: được cấp 4096 MiB nhưng có **virtio_balloon**; Linux chỉ thấy 2188–2523 MB, còn trống khoảng 820 MB.
   - Ước tính FindIt dùng: model int8 284 MiB + vector catalog SQ8 ≤ 196 MiB + FastAPI khoảng 80 MB → **khoảng 560 MiB**. Vừa, nhưng sát.
-  - **Đo lại 2026-12-15:** Linux chỉ còn thấy **2050 MB**, trống **687 MB** (balloon thu thêm). Open WebUI chiếm khoảng 680 MB, Prometheus ×2 khoảng 145 MB, enodia 62 MB, dockerd 54 MB. Thêm FindIt 560 MiB thì chỉ còn khoảng 100 MB, **dưới ngưỡng cảnh báo 300 MB** → hiện tại **chưa đủ chỗ** cho cả Open WebUI lẫn FindIt. Phải chốt một trong ba trước D2: admin đặt mức balloon tối thiểu, hoặc chỉ bật Open WebUI khi cần, hoặc giảm catalog/model.
+  - **Đo lại 2026-12-15:** Linux chỉ còn thấy **2050 MB**, trống **687 MB** (balloon thu thêm). Open WebUI chiếm khoảng 680 MB, Prometheus ×2 khoảng 145 MB, enodia 62 MB, dockerd 54 MB. Thêm FindIt 560 MiB thì chỉ còn khoảng 100 MB, **dưới ngưỡng cảnh báo 300 MB** → hiện tại **chưa đủ chỗ** cho cả Open WebUI lẫn FindIt. Phải chốt một trong ba trước bước dựng app: admin đặt mức balloon tối thiểu, hoặc chỉ bật Open WebUI khi cần, hoặc giảm catalog/model.
 - **Colab:**
   - 200 CU.
   - Ước tính: embed 200 nghìn sản phẩm khoảng 2 CU; fine-tune khoảng 10–20 CU.
@@ -222,7 +222,7 @@ Sơ đồ: [`docs/diagrams/findit-architecture.png`](docs/diagrams/findit-archit
 |---|---|---|
 | Chạy chung Open WebUI + FindIt + Prometheus | ❌ Thiếu khoảng 200 MB so với ngưỡng an toàn | ✅ Dư vài GB |
 | Catalog | ≤ 200 nghìn | **500 nghìn** (index SQ8 khoảng 0.5 GB). Trần thật nằm ở Colab/Drive (tải ảnh, cache), không phải ở VM |
-| Model trên VM | CLIP B/32 int8 (Q4 phải trả lời) | Được chọn fp32 (đỉnh khoảng 766 MiB) nếu int8 mất chất lượng. Có thể thử model lớn hơn (ví dụ ViT-B/16) cho truy vấn, *đo ở D1* |
+| Model trên VM | CLIP B/32 int8 (Q4 phải trả lời) | Được chọn fp32 (đỉnh khoảng 766 MiB) nếu int8 mất chất lượng. Có thể thử model lớn hơn (ví dụ ViT-B/16) cho truy vấn, *đo ở bước baseline* |
 | Nhiều người dùng cùng lúc | Khoảng 1–2 truy vấn ảnh song song | Khoảng 2–4. Một process, chạy song song bằng thread, không nhân bản model |
 | Không đổi | Colab 40 CU, Drive 15 GB, đường mạng, dữ liệu, license | |
 
@@ -233,8 +233,8 @@ Sơ đồ: [`docs/diagrams/findit-architecture.png`](docs/diagrams/findit-archit
 | Rủi ro | Xử lý |
 |---|---|
 | RAM VM bị balloon thu hồi thêm → OOM (**đã xảy ra:** 2.5 GB → 2.05 GB) | Hỏi admin đặt mức tối thiểu ≥ 3 GiB. Cảnh báo Prometheus khi `MemAvailable` < 300 MB. Giảm catalog hoặc tắt Open WebUI nếu cần |
-| Link ảnh Amazon chết (catalog hoặc lúc hiển thị) | D0 đo tỉ lệ. Catalog chỉ giữ sản phẩm có ảnh tải được. FE có ảnh dự phòng |
-| Ảnh phụ không giống ảnh thật → E2 lạc quan giả | Lọc ảnh phụ ở D0. E3 (ảnh tự chụp) là thước đo thật |
+| Link ảnh Amazon chết (catalog hoặc lúc hiển thị) | Bước chuẩn bị dữ liệu đo tỉ lệ. Catalog chỉ giữ sản phẩm có ảnh tải được. FE có ảnh dự phòng |
+| Ảnh phụ không giống ảnh thật → E2 lạc quan giả | Lọc ảnh phụ ở bước chuẩn bị dữ liệu. E3 (ảnh tự chụp) là thước đo thật |
 | Món người dùng chụp không có trong catalog (catalog cũ, 2023) | Định nghĩa thành công là "đúng loại", không phải "đúng món". UI nói rõ "sản phẩm tương tự" |
 | Giá lỗi thời (thời điểm crawl) | UI ghi "giá tham khảo"; ẩn khi rỗng |
 | License không rõ | Chỉ học tập, không thương mại, không phát tán dữ liệu |
@@ -253,17 +253,17 @@ Sơ đồ: [`docs/diagrams/findit-architecture.png`](docs/diagrams/findit-archit
 
 | Phase | Làm gì | Xong khi |
 |---|---|---|
-| **D0** | Tải `meta_Electronics`. Đo: % có ảnh MAIN, % link sống (mẫu 1.000), % có giá, phân phối danh mục, ảnh phụ có chữ/sơ đồ. **Chốt catalog, cách rút gọn tiêu đề (E1), cách lọc ảnh phụ (E2); đóng băng E1/E2** | `docs/data-prep.md` đủ số; mục 4 hết *(chốt ở D0)* |
-| **D1** | Colab: embed catalog bằng CLIP v0, đo E1/E2 + baseline BM25. Chốt cách trộn điểm ảnh/chữ. Trả lời **Q1** | Bảng Recall@K; `models/v0/` trên Drive; số CU |
-| **D2** | **App v1 trên VM:** API + FE + SQLite + metric Prometheus, sau Nginx. Đo độ trễ và RAM, trả lời **Q4** | Bạn dùng được trên điện thoại qua `ssh -L`; đạt mục tiêu ở mục 6 |
-| **D3** | Colab: fine-tune → v1, so với v0 theo điều kiện deploy. Deploy hoặc giữ nguyên, có ghi lý do. Trả lời **Q2** | `models/v1/card.md` + quyết định; rollback thử được |
-| **D4** | Vận hành: job hằng đêm, backup, cảnh báo RAM/lỗi. Chụp E3 (~100 ảnh), chấm tay. Trả lời **Q3** | Success@5 trên E3; đồ thị chỉ số online |
-| **D5** | Người dùng thật (cần S11): HTTPS, mã mời, tick cho phép dùng ảnh, nút feedback. Xuất dữ liệu cho lần fine-tune sau | Có người ngoài bạn dùng; có dữ liệu feedback đầu tiên |
-| **D6** *(mở rộng, làm nếu kịp)* | **Tìm bằng ảnh + chữ cùng lúc**, ví dụ ảnh tai nghe + "matte black". Cách thử đơn giản nhất: cộng vector ảnh và vector chữ của truy vấn (có trọng số), chuẩn hóa lại, rồi tìm như thường. Cần tập đánh giá riêng (E4): ảnh một sản phẩm + mô tả một biến thể khác của nó | Recall@10 trên E4 cao hơn hẳn khi chỉ dùng ảnh hoặc chỉ dùng chữ |
+| **Chuẩn bị dữ liệu** | Tải `meta_Electronics`. Đo: % có ảnh MAIN, % link sống (mẫu 1.000), % có giá, phân phối danh mục, ảnh phụ có chữ/sơ đồ. **Chốt catalog, cách rút gọn tiêu đề (E1), cách lọc ảnh phụ (E2); đóng băng E1/E2** | `docs/data-prep.md` đủ số; mục 4 hết *(chốt khi chuẩn bị dữ liệu)* |
+| **Baseline** | Colab: embed catalog bằng CLIP v0, đo E1/E2 + baseline BM25. Chốt cách trộn điểm ảnh/chữ. Trả lời **Q1** | Bảng Recall@K; `models/v0/` trên Drive; số CU |
+| **Dựng app** | **App trên VM:** API + FE + SQLite + metric Prometheus, sau Nginx. Đo độ trễ và RAM, trả lời **Q4** | Bạn dùng được trên điện thoại qua `ssh -L`; đạt mục tiêu ở mục 6 |
+| **Fine-tune** | Colab: fine-tune → v1, so với v0 theo điều kiện deploy. Deploy hoặc giữ nguyên, có ghi lý do. Trả lời **Q2** | `models/v1/card.md` + quyết định; rollback thử được |
+| **Vận hành** | Vận hành: job hằng đêm, backup, cảnh báo RAM/lỗi. Chụp E3 (~100 ảnh), chấm tay. Trả lời **Q3** | Success@5 trên E3; đồ thị chỉ số online |
+| **Mở cho người dùng** | Người dùng thật (cần S11): HTTPS, mã mời, tick cho phép dùng ảnh, nút feedback. Xuất dữ liệu cho lần fine-tune sau | Có người ngoài bạn dùng; có dữ liệu feedback đầu tiên |
+| **Tìm ảnh + chữ** *(mở rộng, làm nếu kịp)* | **Tìm bằng ảnh + chữ cùng lúc**, ví dụ ảnh tai nghe + "matte black". Cách thử đơn giản nhất: cộng vector ảnh và vector chữ của truy vấn (có trọng số), chuẩn hóa lại, rồi tìm như thường. Cần tập đánh giá riêng (E4): ảnh một sản phẩm + mô tả một biến thể khác của nó | Recall@10 trên E4 cao hơn hẳn khi chỉ dùng ảnh hoặc chỉ dùng chữ |
 
 ## 12. Quy tắc
 
-- **E1/E2 đóng băng sau D0.** Chọn model và tham số trên tập val (tách riêng từ sản phẩm train). E1/E2/E3 chỉ dùng để báo cáo.
+- **E1/E2 đóng băng sau bước chuẩn bị dữ liệu.** Chọn model và tham số trên tập val (tách riêng từ sản phẩm train). E1/E2/E3 chỉ dùng để báo cáo.
 - Mỗi phase có `docs/D<n>.md` với mục **Kết quả**, giống track S.
 - Số đo ghi kèm: commit, seed, phiên bản catalog, phiên bản model, máy chạy, số CU.
 - Mọi thứ của Track D nằm trong `ml-serving/`: `scripts/` (khảo sát, chuẩn bị dữ liệu), sau này thêm `notebooks/` (Colab), `api/`, `web/`. Dữ liệu trong `ml-serving/data/`, không vào git.
@@ -272,16 +272,17 @@ Sơ đồ: [`docs/diagrams/findit-architecture.png`](docs/diagrams/findit-archit
 ## 13. Câu hỏi mở
 
 - [ ] Admin: mức balloon tối thiểu của test-vm? Có đặt cố định 4 GiB được không?
-- [ ] Admin: forward cổng 443 cho S11 (cần cho D5).
+- [ ] Admin: forward cổng 443 cho S11 (cần cho bước mở cho người dùng).
 - [ ] Colab: mức CU/giờ thật và hạn dùng của 200 CU.
-- [ ] Route Nginx cho FindIt: Open WebUI đang chiếm `/` → subpath `/findit/` (Next `basePath`) hay tên miền/cổng riêng? Chốt ở D2.
+- [ ] Route Nginx cho FindIt: Open WebUI đang chiếm `/` → subpath `/findit/` (Next `basePath`) hay tên miền/cổng riêng? Chốt ở bước dựng app.
 - [ ] Google Drive còn trống ≥ 5 GB (cache ảnh + model)?
 
 ## 14. Nhật ký thay đổi
 
+- 2026-12-15: Bỏ mã bước (D0…D6, D0.1…) trong mọi doc của Track D, gọi bằng tên bước: chuẩn bị dữ liệu, baseline, dựng app, fine-tune, vận hành, mở cho người dùng, tìm ảnh + chữ.
 - 2026-12-15: Sắp xếp lại repo: file này đổi tên từ `ML-PROBLEM.md` thành `ml-serving/SPEC.md`. Mọi thứ của Track D chuyển vào `ml-serving/` (`PLAN.md`, `scripts/`, `data/`, `docs/`); `ml/README.md` thành `docs/search.md`. Nội dung đặc tả không đổi.
 - 2026-12-15: Rà soát tài nguyên: VM chỉ còn thấy 2050 MB, trống 687 MB, không đủ chạy chung Open WebUI + FindIt. Thêm kịch bản VM x2. Thu nhỏ ảnh trên điện thoại trước khi upload. Tải ảnh trên runtime CPU. Lọc xong thiếu kết quả thì tìm lại với top-2000.
-- 2026-12-15: Thêm thiết kế gốc `docs/design/findit-mockup.html` (Google Stitch, đã sửa: bỏ "% match", mỗi lần một loại truy vấn, link Amazon, mở camera, ô tick cho phép giữ ảnh, sản phẩm thiếu giá, trạng thái đang tải/lỗi). Thêm `catalog.db` vào `models/v<n>/`. Thêm D6: tìm bằng ảnh + chữ cùng lúc. Ô "Amazon image CDN" trong sơ đồ đổi thành "Product image URLs": dataset chỉ có link ảnh.
+- 2026-12-15: Thêm thiết kế gốc `docs/design/findit-mockup.html` (Google Stitch, đã sửa: bỏ "% match", mỗi lần một loại truy vấn, link Amazon, mở camera, ô tick cho phép giữ ảnh, sản phẩm thiếu giá, trạng thái đang tải/lỗi). Thêm `catalog.db` vào `models/v<n>/`. Thêm bước mở rộng: tìm bằng ảnh + chữ cùng lúc. Ô "Amazon image CDN" trong sơ đồ đổi thành "Product image URLs": dataset chỉ có link ảnh.
 - 2026-12-15: Sửa ước tính RAM: mỗi sản phẩm có 2 vector, không phải 1. Đo thì thấy numpy fp32 tốn 782 MiB, numpy fp16 chậm 339 ms → chuyển sang **faiss SQ8** (196 MiB, 8.3 ms). Ghép 2 vector thành 1 vector 1024 chiều để trộn điểm chính xác bằng một index (xem `docs/search.md`).
 - 2026-12-15: FE đổi từ HTML + JS thuần sang **Next.js static export** (UX tốt hơn, không tốn RAM VM). Prometheus chỉ lo số đo vận hành (độ trễ, lỗi, RAM, cảnh báo); chỉ số online (CTR, tỉ lệ like) tính từ SQLite, không đẩy vào Prometheus. Sơ đồ bỏ ô Track S (không liên quan FindIt).
 - 2026-12-15: **Bản 2.** Đổi đề tài từ "phân loại danh mục cascade CLIP → LLM" sang **FindIt, tìm sản phẩm bằng ảnh/mô tả**, theo 4 tiêu chí: VM chạy liên tục, GPU Colab, app thật có FE/UX, dữ liệu như cũ. Bỏ cascade và quét τ (tham vọng quá, không tạo giá trị cho người dùng). Sau khi xem 5 mẫu: thêm bước lọc ảnh phụ và tập E3 ảnh tự chụp.

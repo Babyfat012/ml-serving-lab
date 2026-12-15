@@ -100,7 +100,7 @@ S11 làm lúc nào cũng được sau S10, không chặn track Học.
 
 ### Track D: FindIt, tìm sản phẩm bằng ảnh/mô tả (ML Engineer)
 
-Đặc tả đầy đủ, dùng làm nguồn tham chiếu: [`ml-serving/SPEC.md`](../ml-serving/SPEC.md). Web app chạy 24/7 trên VM (CLIP int8 + vector catalog Amazon Electronics). Embed và fine-tune trên Colab. Lộ trình D0–D5 nằm trong file đó.
+Đặc tả đầy đủ, dùng làm nguồn tham chiếu: [`ml-serving/SPEC.md`](../ml-serving/SPEC.md). Web app chạy 24/7 trên VM (CLIP int8 + vector catalog Amazon Electronics). Embed và fine-tune trên Colab. Lộ trình nằm trong file đó.
 
 ## 3. Quy tắc
 

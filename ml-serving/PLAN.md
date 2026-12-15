@@ -9,11 +9,11 @@
 
 | File | Nội dung |
 |---|---|
-| `SPEC.md` | Đặc tả FindIt (nguồn chuẩn): bài toán, UX, dữ liệu, model, metric, kiến trúc, tài nguyên, rủi ro, lộ trình D0–D6 |
+| `SPEC.md` | Đặc tả FindIt (nguồn chuẩn): bài toán, UX, dữ liệu, model, metric, kiến trúc, tài nguyên, rủi ro, lộ trình từng bước |
 | `docs/search.md` | Cách tìm kiếm hoạt động: embedding, công thức trộn điểm, chọn hệ số `a`, faiss SQ8, metric, fine-tune, điều kiện deploy. Viết bằng lời, không LaTeX |
 | `docs/diagrams/findit-architecture.html` → `.png` | Sơ đồ kiến trúc (lệnh render ở đầu file html). Logo trong `docs/diagrams/logos/` |
 | `docs/design/findit-mockup.html` | Thiết kế FE gốc (Google Stitch, đã sửa). 6 sản phẩm thật, ảnh lấy từ link Amazon. Xem trạng thái: `?state=loading`, `?state=error` |
-| `docs/data-prep.md` | Hướng dẫn và kết quả D0 (khảo sát dữ liệu, catalog, tập đánh giá). Doc phase sau đặt tên theo nội dung, không theo mã phase |
+| `docs/data-prep.md` | Hướng dẫn và kết quả bước chuẩn bị dữ liệu (khảo sát, catalog, tập đánh giá). Doc và script đặt tên theo nội dung, không dùng mã bước |
 | `scripts/` | Script Python, đặt tên theo việc nó làm (`survey_meta.py`, `check_image_links.py`, `label_images.py`) |
 | `../llm-serving/PLAN.md` | Kế hoạch Track S |
 | `../deploy/` | Cấu hình VM, dùng chung với Track S: nginx, bench-mode, docker-compose (Open WebUI + Prometheus), alerts |
@@ -35,21 +35,21 @@
 
 Ký hiệu nơi chạy: 💻 laptop · ☁️ Colab · 🖥️ VM.
 
-### D0: khảo sát dữ liệu, chốt catalog và tập đánh giá 💻 (không tốn CU)
+### Chuẩn bị dữ liệu: khảo sát, chốt catalog và tập đánh giá 💻 (không tốn CU)
 
-| # | Việc | Đầu ra |
-|---|---|---|
-| D0.1 | Tải `meta_Electronics.jsonl.gz` về `ml-serving/data/raw/` bằng `wget -c` (có resume). Server chậm và từng ngắt giữa chừng, khoảng 1–2 giờ | File 1.31 GB, kiểm tra `gzip -t` |
-| D0.2 | `scripts/survey_meta.py`: đọc stream → `data/meta.parquet` (chỉ giữ cột cần). Thống kê: % có ảnh `MAIN`, % có giá, phân bố `rating_number`, phân bố danh mục cấp 2–3, độ dài tiêu đề | Bảng số |
-| D0.3 | Kiểm tra link sống: lấy ngẫu nhiên 1.000 link ảnh `MAIN` (seed cố định), gửi tối đa 8 request song song, đếm % trả 200 | % link sống |
-| D0.4 | Lọc ảnh phụ: gán nhãn tay khoảng 200 ảnh phụ (ảnh chụp thật hay infographic/sơ đồ). Thử CLIP zero-shot ("a photo of a product" vs "an infographic with text") trên laptop CPU, chọn ngưỡng theo nhãn tay | Quy tắc lọc + precision/recall đo trên 200 nhãn |
-| D0.5 | Chốt catalog: có `MAIN` sống, có tiêu đề, sắp theo `rating_number`, lấy **200 nghìn** (500 nghìn nếu VM x2) | `catalog.parquet` (cột `id` = id trong index) |
-| D0.6 | E1: quy tắc rút gọn tiêu đề (bỏ thương hiệu `store`, bỏ mã model là token có cả chữ và số, giữ khoảng 8 từ đầu). Khoảng 2.000 sản phẩm | `e1.parquet` |
-| D0.7 | E2: khoảng 2.000 sản phẩm có ảnh phụ qua bộ lọc D0.4. Ảnh truy vấn không đưa vào index | `e2.parquet` |
-| D0.8 | Chia theo `parent_asin`: test = E1 ∪ E2; val khoảng 2.000 (để chọn `a`); còn lại là train. Ghi seed và sha256 của từng file, **đóng băng** | `splits.json` |
-| D0.9 | Viết `docs/data-prep.md` (đủ số liệu); bỏ hết các chỗ "*(chốt ở D0)*" trong `SPEC.md` mục 4; tải parquet lên Drive | Hoàn tất D0 |
+| Việc | Đầu ra |
+|---|---|
+| Tải `meta_Electronics.jsonl.gz` về `ml-serving/data/raw/` bằng `wget -c` (có resume). Server chậm và từng ngắt giữa chừng, khoảng 1–2 giờ | File 1.31 GB, kiểm tra `gzip -t` |
+| `scripts/survey_meta.py`: đọc stream → `data/meta.parquet` (chỉ giữ cột cần). Thống kê: % có ảnh `MAIN`, % có giá, phân bố `rating_number`, phân bố danh mục cấp 2–3, độ dài tiêu đề | Bảng số |
+| Kiểm tra link sống: lấy ngẫu nhiên 1.000 link ảnh `MAIN` (seed cố định), gửi tối đa 8 request song song, đếm % trả 200 | % link sống |
+| Lọc ảnh phụ: gán nhãn tay khoảng 200 ảnh phụ (ảnh chụp thật hay infographic/sơ đồ). Thử CLIP zero-shot ("a photo of a product" vs "an infographic with text") trên laptop CPU, chọn ngưỡng theo nhãn tay | Quy tắc lọc + precision/recall đo trên 200 nhãn |
+| Chốt catalog: có `MAIN` sống, có tiêu đề, sắp theo `rating_number`, lấy **200 nghìn** (500 nghìn nếu VM x2) | `catalog.parquet` (cột `id` = id trong index) |
+| E1: quy tắc rút gọn tiêu đề (bỏ thương hiệu `store`, bỏ mã model là token có cả chữ và số, giữ khoảng 8 từ đầu). Khoảng 2.000 sản phẩm | `e1.parquet` |
+| E2: khoảng 2.000 sản phẩm có ảnh phụ qua bộ lọc ảnh phụ ở trên. Ảnh truy vấn không đưa vào index | `e2.parquet` |
+| Chia theo `parent_asin`: test = E1 ∪ E2; val khoảng 2.000 (để chọn `a`); còn lại là train. Ghi seed và sha256 của từng file, **đóng băng** | `splits.json` |
+| Viết `docs/data-prep.md` (đủ số liệu); bỏ hết các chỗ "*(chốt khi chuẩn bị dữ liệu)*" trong `SPEC.md` mục 4; tải parquet lên Drive | Xong bước này |
 
-### D1: baseline CLIP v0 ☁️ (≤ 5 CU)
+### Baseline CLIP v0 ☁️ (≤ 5 CU)
 
 1. Runtime **CPU**: tải ảnh (`MAIN` + ảnh phụ đã lọc) → resize 224 px → shard WebDataset trên Drive (khoảng 3 GB). Ghi lại % tải lỗi.
 2. Runtime **GPU**: embed ảnh và tiêu đề của catalog bằng CLIP v0 → index faiss SQ8.
@@ -58,7 +58,7 @@ Ký hiệu nơi chạy: 💻 laptop · ☁️ Colab · 🖥️ VM.
 5. Xuất ONNX int8 (cả hai encoder) + `index_sq8.faiss` + `catalog.db` + `metrics.json` + `card.md` → `models/v0/` trên Drive.
 6. Trả lời **Q1**. Nếu VM x2: đo thêm ViT-B/16.
 
-### D2: app v1 trên VM 🖥️💻 (**chờ RAM**)
+### Dựng app trên VM 🖥️💻 (**chờ RAM**)
 
 - API FastAPI:
   - `POST /api/search` (chữ | ảnh | `similar_id`);
@@ -70,26 +70,26 @@ Ký hiệu nơi chạy: 💻 laptop · ☁️ Colab · 🖥️ VM.
 - Nginx: thêm route cho FindIt (xem câu hỏi mở 4), Prometheus scrape API.
 - Đo độ trễ p95 và RAM đỉnh theo cách của `bench.py`. Trả lời **Q4** (int8 so với fp32 trên E1/E2).
 
-### D3: fine-tune → v1 ☁️ (10–20 CU)
+### Fine-tune → v1 ☁️ (10–20 CU)
 Chạy InfoNCE trên cặp (ảnh, tiêu đề) của tập train, rồi xét theo điều kiện deploy. Đạt thì đổi symlink, có thử rollback. Ghi `card.md`. Trả lời **Q2**.
 
-### D4: vận hành + E3 🖥️
+### Vận hành + E3 🖥️
 - systemd timer 02:00: tính chỉ số online, backup SQLite, xóa ảnh quá 30 ngày, xuất feedback lên Drive.
 - Cảnh báo RAM và lỗi.
 - Chụp khoảng 100 ảnh thật, chấm tay Success@5. Trả lời **Q3**.
 
-### D5: người dùng thật (cần S11)
+### Mở cho người dùng thật (cần S11)
 HTTPS, mã mời hoặc Basic Auth, `limit_req`, ô tick cho phép dùng ảnh, nút feedback.
 
-### D6 (mở rộng): tìm bằng ảnh + chữ cùng lúc
+### (Mở rộng) Tìm bằng ảnh + chữ cùng lúc
 Cộng vector ảnh và vector chữ (có trọng số), chuẩn hóa lại. Cần tập đánh giá riêng E4.
 
 ## 4. Câu hỏi mở
 
 1. Admin: balloon và tài nguyên mới. Khi xong: đo lại `free -m`, `nproc`, cập nhật mục 8 của `SPEC.md`, chốt catalog 200 nghìn hay 500 nghìn.
-2. Admin: forward cổng 443 (cho S11/D5).
+2. Admin: forward cổng 443 (cho S11 và bước mở cho người dùng).
 3. Colab: mức CU/giờ thật và hạn dùng của 200 CU.
-4. **Route Nginx cho FindIt:** Open WebUI đang chiếm `/`. Chọn subpath `/findit/` (Next `basePath`) hay một tên miền hoặc cổng riêng → chốt ở D2.
+4. **Route Nginx cho FindIt:** Open WebUI đang chiếm `/`. Chọn subpath `/findit/` (Next `basePath`) hay một tên miền hoặc cổng riêng → chốt ở bước dựng app.
 5. Drive còn trống bao nhiêu? (Cần ≥ 5 GB cho cache ảnh + model.)
 
 ## 5. Cách làm việc (cho session mới)
@@ -103,4 +103,4 @@ Cộng vector ảnh và vector chữ (có trọng số), chuẩn hóa lại. C�
 - Số đo ghi kèm: commit, seed, phiên bản catalog, phiên bản model, máy chạy, số CU.
 
 **Câu mở đầu gợi ý cho session mới:**
-> Đọc `ml-serving/PLAN.md` và `ml-serving/SPEC.md`, rồi tiếp tục D0 theo `ml-serving/docs/data-prep.md`.
+> Đọc `ml-serving/PLAN.md` và `ml-serving/SPEC.md`, rồi tiếp tục theo `ml-serving/docs/data-prep.md`.

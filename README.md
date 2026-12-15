@@ -64,7 +64,7 @@ Repo này gồm hai dự án chạy model trên phần cứng nhỏ, dùng chung
 | VM `test-vm` (2 vCPU, khoảng 2 GB RAM) | Open WebUI, đầu tunnel | API FastAPI, web tĩnh, SQLite, job hằng đêm |
 | Nginx + `bench-mode.sh` | Proxy streaming tới Open WebUI, trang bảo trì | Route cho web và API FindIt |
 | Prometheus + `alerts.yml` | TTFT, TPOT, số request đang chạy | Độ trễ, lỗi, RAM của API |
-| Cách đo của `bench.py` | Đo LLM khi máy sạch, lấy trung vị | Đo p95 và RAM đỉnh ở D2 |
+| Cách đo của `bench.py` | Đo LLM khi máy sạch, lấy trung vị | Đo p95 và RAM đỉnh của API FindIt |
 | Bảo mật VM (S5) | SSH chỉ dùng key, `ufw`, `fail2ban` | Không phải làm lại |
 
 ## Cấu trúc repo
@@ -75,8 +75,8 @@ Repo này gồm hai dự án chạy model trên phần cứng nhỏ, dùng chung
 | `llm-serving/PLAN.md` | Kế hoạch Track S: kiến trúc, lộ trình S0–S11 và H1–H12, các quyết định đã chốt |
 | `llm-serving/bench/`, `llm-serving/results/` | `bench.py` (đo TTFT/TPOT/throughput), `plot.py`; số đo thô `results.csv` và `plot.png` |
 | `llm-serving/docs/` | Hướng dẫn và kết quả từng phase S0–S10 |
-| `ml-serving/SPEC.md`, `ml-serving/PLAN.md` | Đặc tả FindIt (nguồn chuẩn) và kế hoạch D0–D6 |
-| `ml-serving/scripts/` | Script Python từng phase (D0: khảo sát dữ liệu, kiểm tra link ảnh) |
+| `ml-serving/SPEC.md`, `ml-serving/PLAN.md` | Đặc tả FindIt (nguồn chuẩn) và kế hoạch từng bước |
+| `ml-serving/scripts/` | Script Python: khảo sát dữ liệu, kiểm tra link ảnh, gán nhãn ảnh |
 | `ml-serving/docs/` | [Cách tìm kiếm](ml-serving/docs/search.md), hướng dẫn từng phase, thiết kế FE, sơ đồ kiến trúc |
 | `ml-serving/data/` | Dữ liệu Amazon, **không vào git** |
 
@@ -88,7 +88,7 @@ Repo này gồm hai dự án chạy model trên phần cứng nhỏ, dùng chung
 | Laptop và vLLM | [S0 môi trường](llm-serving/docs/S0.md) · [S1 vLLM](llm-serving/docs/S1.md) |
 | Đo hiệu năng | [S2 một request](llm-serving/docs/S2.md) · [S3 nhiều request](llm-serving/docs/S3.md) · [S4 kiểm chứng và SLO](llm-serving/docs/S4.md) · [S9 đo qua VM](llm-serving/docs/S9.md) |
 | VM và vận hành | [S5 bảo mật](llm-serving/docs/S5.md) · [S6 tunnel](llm-serving/docs/S6.md) · [S7 Open WebUI](llm-serving/docs/S7.md) · [S8 Nginx](llm-serving/docs/S8.md) · [S10 Prometheus](llm-serving/docs/S10.md) |
-| FindIt | [Chuẩn bị dữ liệu (D0)](ml-serving/docs/data-prep.md) · [Cách tìm kiếm](ml-serving/docs/search.md) · [Sơ đồ](ml-serving/docs/diagrams/findit-architecture.png) · [Thiết kế FE](ml-serving/docs/design/findit-mockup.html) |
+| FindIt | [Chuẩn bị dữ liệu](ml-serving/docs/data-prep.md) · [Cách tìm kiếm](ml-serving/docs/search.md) · [Sơ đồ](ml-serving/docs/diagrams/findit-architecture.png) · [Thiết kế FE](ml-serving/docs/design/findit-mockup.html) |
 
 ## Chạy thử
 
