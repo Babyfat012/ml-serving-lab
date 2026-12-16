@@ -3,6 +3,26 @@
 > Cập nhật 2026-12-15. File này để **bắt đầu một session mới mà không cần đọc lại lịch sử chat**.
 > Nguồn chuẩn của bài toán: [`SPEC.md`](SPEC.md). Nếu hai file mâu thuẫn, `SPEC.md` thắng; sửa file này cho khớp.
 
+## 0. Bàn giao (cập nhật 2026-12-15)
+
+**Đã xong: chuẩn bị dữ liệu.** Số liệu và lệnh đầy đủ ở [`docs/data-prep.md`](docs/data-prep.md), mục Kết quả. Tóm tắt:
+- 1 610 012 sản phẩm; link ảnh MAIN sống 100% (mẫu 1 000); chỉ 32.7% có giá; 45% ảnh phụ là infographic.
+- **Catalog 200 000** sản phẩm theo `rating_number` (sản phẩm cuối 148 đánh giá, 51.4% có giá, 44% là Computers & Accessories).
+- **E1** 2 000 truy vấn chữ, **E2** 2 000 truy vấn ảnh (lọc bằng linear probe trên vector CLIP, AUC 0.955, ngưỡng 0.998; kiểm tay 200 ảnh còn 2.0% infographic, Claude kiểm 4.0%). E1 và E2 không trùng sản phẩm.
+- **Chia tập** (seed 0): train 194 000 · val 2 000 · test 4 000 = E1 ∪ E2. `splits.json` có sha256 của catalog/E1/E2 → **không sửa các file này nữa**.
+
+**Dữ liệu trên máy** (`ml-serving/data/`, không vào git): `catalog.parquet`, `e1.parquet`, `e2.parquet` (cột `query_img` = link ảnh truy vấn), `splits.json`, `labels/probe.pt` (bộ lọc ảnh phụ: `(mean, std, w, b)`, dùng `predict()` trong `scripts/label_images.py`), `e2_img/` (12 000 ảnh phụ đã tải, tên `<parent_asin>.jpg`, 2 000 cái thuộc E2), `meta.parquet`, `raw/`.
+
+**Google Drive:** người dùng đang tải cả thư mục `data/` lên Drive (khoảng 2 GB, 12 416 file, gồm cả `raw/` 1.3 GB và `meta.parquet` mà Colab không cần). Session sau: hỏi đường dẫn thư mục trên Drive trước khi viết notebook.
+
+**Việc tiếp theo: Baseline CLIP v0 trên Colab** (mục 3). Những điều cần biết trước khi bắt đầu:
+- **Tập val chưa có truy vấn.** `splits.json` chỉ có danh sách 2 000 `parent_asin` của val. Muốn chọn `a_photo` / `a_text` phải tạo truy vấn val theo **đúng quy tắc** của E1 (`short_title` trong `scripts/build_eval_sets.py`) và E2 (một ảnh phụ ngẫu nhiên qua probe ≥ 0.998). Nên thêm vào `build_eval_sets.py`, ghi ra `val_text.parquet` / `val_photo.parquet`, không đụng 4 file đã đóng băng.
+- Tải ảnh: từ laptop đạt khoảng 30 ảnh/s với 8 luồng → 200 000 ảnh MAIN mất khoảng 2 giờ. Làm trên Colab **runtime CPU** (không tốn GPU), tăng số luồng. Dùng link `large` (đã có trong `main_img`).
+- `transformers` 5: `get_image_features()` / `get_text_features()` trả về object, lấy vector bằng `.pooler_output` rồi chuẩn hóa độ dài 1.
+- Ghi số đo kèm commit, seed, phiên bản catalog (sha256), số CU (theo mục 5).
+
+**Chưa commit** (người dùng tự chạy, xem lệnh cuối session): `scripts/build_eval_sets.py`, cập nhật `docs/data-prep.md`, `SPEC.md`, đổi tên FindIt → ml-serving-lab.
+
 ## 1. Bản đồ file
 
 Đường dẫn tính từ `ml-serving/`, trừ khi ghi khác.
@@ -29,6 +49,8 @@
 - **Ảnh:** dataset chỉ có link. Hiển thị bằng link Amazon gốc. Colab tải ảnh một lần, cache 224 px thành shard WebDataset trên Drive. Không dùng object storage.
 - **FE:** theo mockup. Mỗi lần chỉ một loại truy vấn (ảnh **hoặc** chữ). Không hiện "% match". Thu nhỏ ảnh ≤ 512 px trên điện thoại trước khi upload.
 - **Deploy:** đổi symlink `models/current → v<n>/`. Điều kiện deploy: Recall@10 trên E2 tăng (cận dưới bootstrap CI > 0), E1 không giảm quá 1 điểm, độ trễ và RAM đạt mục tiêu.
+- **Tên:** app không có tên riêng, gọi là **ml-serving-lab** (trùng tên repo). Đã bỏ tên "FindIt".
+- **Lọc ảnh phụ:** linear probe trên vector ảnh CLIP (train bằng 200 nhãn tay, 10-fold), ngưỡng 0.998. Zero-shot quá yếu (AUC 0.861).
 - **Đã loại:** độc tính bình luận YouTube, dự đoán YouTube, OCR hóa đơn, phân loại sản phẩm CLIP→LLM, vLLM trong ml-serving-lab, vector DB server, Next.js SSR, MinIO/object storage, Grafana/Alertmanager.
 
 ## 3. Kế hoạch
@@ -91,6 +113,7 @@ Cộng vector ảnh và vector chữ (có trọng số), chuẩn hóa lại. C�
 3. Colab: mức CU/giờ thật và hạn dùng của 200 CU.
 4. **Route Nginx cho ml-serving-lab:** Open WebUI đang chiếm `/`. Chọn subpath `/ml-serving-lab/` (Next `basePath`) hay một tên miền hoặc cổng riêng → chốt ở bước dựng app.
 5. Drive còn trống bao nhiêu? (Cần ≥ 5 GB cho cache ảnh + model.)
+6. **Hướng bài toán (2026-12-16, người dùng nêu):** E1 không sát thực tế, vì người mua thường gõ chung chung chứ ít khi gõ đúng tên món. Đề xuất chuyển sang **recommendation**. Dataset có sẵn bộ benchmark recsys: `benchmark/5core/last_out_w_his/Electronics.{train,test}.csv.gz` (273 MB + 136 MB; cột `user_id, parent_asin, rating, timestamp, history`: biết lịch sử, đoán món mua tiếp theo). Ba hướng: (A) giữ tìm kiếm, thêm đề chữ chung chung; (B) chuyển hẳn sang recommendation; (C) tìm kiếm + recommendation. **Chốt trước khi làm baseline.**
 
 ## 5. Cách làm việc (cho session mới)
 
@@ -101,6 +124,12 @@ Cộng vector ảnh và vector chữ (có trọng số), chuẩn hóa lại. C�
 - SSH VM: `ssh -p 1109 phattl@eonsr.ddns.net` (key `~/.ssh/id_ed25519`).
 - **Không in API key** của vLLM (`~/.config/llm-serving/env`).
 - Số đo ghi kèm: commit, seed, phiên bản catalog, phiên bản model, máy chạy, số CU.
+- **Không dùng mã bước** (D0, D0.1, S-, v1 cho app…) trong doc, tên file hay khi nói chuyện; gọi bằng tên bước ("chuẩn bị dữ liệu", "baseline", "dựng app", "fine-tune"…). Tên file và script đặt theo việc nó làm. (Track S vẫn giữ `S0.md`…`S10.md`; v0/v1 chỉ dùng cho phiên bản model.)
+- Thông điệp commit gợi ý theo Conventional Commits, **không** có dòng `Co-Authored-By`. Không dùng cả `git mv` (đổi tên file bằng `mv`).
+- Không ghi bảng tiến độ (⏳/⬜) vào doc; doc chỉ giữ đặc tả, hướng dẫn và kết quả. Riêng mục 0 của file này là ghi chú bàn giao, cập nhật khi kết thúc session.
+- Giải thích cho người dùng bằng ví dụ cụ thể trước, thuật ngữ sau (precision/recall → "100 ảnh giữ lại thì bao nhiêu ảnh sai").
+- Việc cần người làm tay (gán nhãn, kiểm mẫu): chuẩn bị sẵn trang HTML (`label_images.py` có `PAGE` dùng lại được), quy tắc rõ ràng có ví dụ. Claude có thể kiểm lại bằng bảng ảnh thu nhỏ và báo chỗ lệch.
+- Tải file lớn từ server ở xa: dùng nhiều kết nối song song (ping 190 ms làm một kết nối rất chậm dù mạng nhanh).
 
 **Câu mở đầu gợi ý cho session mới:**
-> Đọc `ml-serving/PLAN.md` và `ml-serving/SPEC.md`, rồi tiếp tục theo `ml-serving/docs/data-prep.md`.
+> Đọc `ml-serving/PLAN.md` (mục 0 trước) và `ml-serving/SPEC.md`, rồi bắt đầu bước baseline CLIP v0 trên Colab.

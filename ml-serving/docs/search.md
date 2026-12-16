@@ -106,3 +106,29 @@ Model mới chỉ được deploy khi **đạt cả 4 điều kiện**:
 3. Nếu **95% số lần chênh lệch đều dương** thì mới coi là tăng thật.
 
 Deploy = đổi symlink `models/current`. Rollback = đổi symlink về bản cũ.
+
+## 8. E1, E2 và fine-tune, giải thích bằng ví dụ
+
+Hình dung app là **một người bán hàng** đứng trong kho 200 nghìn món (catalog). Khách đưa ảnh hoặc nói một câu, người bán phải lấy ra đúng món. Người bán đó là CLIP.
+
+**E1, E2 = bài kiểm tra người bán.** Chưa có khách thật, nên tự soạn câu hỏi **đã biết trước đáp án**:
+
+| Đề | Câu hỏi | Đáp án | Ví dụ |
+|---|---|---|---|
+| **E1** (2 000 câu) | Tiêu đề sản phẩm bỏ tên hãng, bỏ mã model, giữ 8 từ đầu | Chính sản phẩm đó | "E OSS Lens for E-Mount Cameras Silver" → ống kính Sony E 55-210mm |
+| **E2** (2 000 ảnh) | Một **ảnh phụ** của sản phẩm (đã lọc bỏ infographic). Trong kho chỉ có ảnh MAIN, nên đây là ảnh người bán chưa từng thấy | Chính sản phẩm đó | Kho có ảnh tai nghe chụp thẳng nền trắng, khách đưa ảnh cùng tai nghe chụp nghiêng |
+
+**Chấm:** người bán đưa ra 10 món. Đáp án nằm trong đó thì câu được tính đúng. Tỉ lệ câu đúng = Recall@10.
+Đề **đóng băng** để mọi thay đổi (đổi `a`, đổi model, fine-tune) được chấm trên cùng một bộ đề, so trước và sau được.
+
+**Fine-tune = dạy thêm cho người bán.** CLIP gốc học từ khoảng 400 triệu cặp (ảnh, chú thích) trên internet. Nó phân biệt được tai nghe với chuột, nhưng không giỏi phân biệt hàng na ná nhau (cáp USB-C sang Lightning với USB-C sang USB-C, ốp iPhone 13 với 14).
+Fine-tune: lấy từng nhóm 256 cặp (ảnh, tiêu đề) của sản phẩm **train**, bắt CLIP ghép đúng ảnh với tiêu đề, sai thì chỉnh model. Ra model **v1**; CLIP gốc là **v0**.
+Không cho học sản phẩm thuộc E1/E2, giống không cho học sinh xem trước đề thi.
+
+| Bước | Làm gì | Ra |
+|---|---|---|
+| Baseline | v0 làm bài E1/E2 trên kho 200 nghìn món | Điểm mốc |
+| Fine-tune | Dạy thêm → v1, làm lại đúng bài đó | Điểm mới |
+| So sánh | v1 hơn v0 thật (không do may rủi) thì deploy | Quyết định |
+
+**Hạn chế (người dùng nêu, 2026-12-16):** E1 là kiểu "tìm đúng món đã biết tên". Thực tế người mua thường **không biết mình mua gì**, chỉ gõ chung chung ("tai nghe chống ồn"), khi đó có hàng trăm món đúng chứ không phải một. E1 chấm kiểu truy vấn này không đúng: app trả 10 tai nghe chống ồn tốt nhưng không có món X thì vẫn bị tính sai. E2 (chụp ảnh món đã thấy ngoài đời) thì vẫn sát thực tế hơn. Hướng xử lý đang bàn: xem câu hỏi mở 6 trong `PLAN.md`.
