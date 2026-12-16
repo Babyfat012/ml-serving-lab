@@ -76,35 +76,15 @@ Một web app giúp người mua **tìm và chọn hàng** trên một sàn thư
 
 ### Sơ đồ
 
-```mermaid
-flowchart LR
-    U["Người dùng (trình duyệt)"] -->|HTTPS| N
+[![Kiến trúc ShopSense AI: VM ở giữa (Nginx, web tĩnh, API, llama.cpp, Qdrant, SQLite, MLflow, Prometheus, đầu tunnel), Colab và Drive bên trái, laptop chạy vLLM bên phải; mũi tên tô màu theo luồng và đánh số thứ tự](diagrams/architecture.png)](diagrams/architecture.png)
 
-    subgraph VM["🖥️ VM (24/7)"]
-        N["Nginx"] --> FE["Web tĩnh (Next.js)"]
-        N --> API["API: FastAPI + onnxruntime<br/>(CLIP, reranker, recommender)"]
-        API --> RW["llama.cpp server<br/>(query-rewriter)"]
-        API --> Q["Qdrant<br/>(vector + thông tin sản phẩm)"]
-        API --> DB["SQLite<br/>(log, click, 👍/👎, tóm tắt review)"]
-        ML["MLflow<br/>(kho model, lịch sử train)"]
-        P["Prometheus"] --> API
-        T["Đầu tunnel"]
-    end
+**Cách đọc:**
+- Mỗi hộp là một service.
+- Màu mũi tên cho biết luồng: (S) tìm kiếm và gợi ý, (Q) hỏi đáp, (D) dữ liệu, (M) model và deploy, (B) tóm tắt review, (O) giám sát, (F) vòng dữ liệu.
+- Số đi kèm là thứ tự trong luồng. Ví dụ một lượt tìm đi qua S1 → S2 → … → S6.
+- Mũi tên nét chấm chỉ khởi động hoặc điều khiển, không chở dữ liệu. Ví dụ laptop mở tunnel, hoặc bạn đổi alias.
 
-    subgraph L["💻 Laptop"]
-        V["vLLM<br/>(tóm tắt review, hỏi đáp)"]
-    end
-
-    subgraph C["☁️ Colab"]
-        TR["Train: fine-tune CLIP,<br/>reranker, recommender"]
-        EM["Tính vector CLIP<br/>cho cả cửa hàng"]
-    end
-
-    API -->|"hỏi đáp"| T
-    T -.->|"reverse SSH tunnel<br/>(laptop chủ động mở)"| V
-    TR -->|"đăng ký model"| ML
-    EM -->|"vector (qua Drive)"| Q
-```
+Sửa sơ đồ: mở [`diagrams/architecture.excalidraw`](diagrams/architecture.excalidraw) trên [excalidraw.com](https://excalidraw.com), sửa xong thì xuất lại `architecture.png`.
 
 ### Một lượt tìm bằng chữ
 
@@ -437,6 +417,7 @@ Sắp xếp **theo phần của hệ thống**. Thư mục chỉ được tạo 
 | `README.md` | Trang giới thiệu bằng tiếng Anh |
 | `docs/design.md` | File này: nguồn chuẩn duy nhất |
 | `docs/` | Giải thích từng phần, tên file theo nội dung |
+| `docs/diagrams/` | Sơ đồ kiến trúc: file `.excalidraw` để sửa, file `.png` để xem |
 | `data/` | Script tải, khảo sát và lọc dữ liệu, gán nhãn ảnh, tạo đề chấm |
 | `data/files/` | Dữ liệu Amazon, **không vào git** |
 | `training/` | Notebook Colab: khám phá dữ liệu; sau này fine-tune CLIP, reranker, recommender |
@@ -486,6 +467,7 @@ Phần VM làm theo thứ tự: [bảo mật](vm-security.md) → [tunnel](rever
 
 ## 20. Nhật ký thay đổi
 
+- 2026-12-16: Vẽ lại sơ đồ kiến trúc bằng Excalidraw (`docs/diagrams/architecture.excalidraw` + `.png`). Mũi tên tô màu theo luồng và đánh số thứ tự, thay sơ đồ Mermaid ở mục 4. README vẫn dùng Mermaid tiếng Anh.
 - 2026-12-16: File này thành **nguồn chuẩn duy nhất**, gồm cả lộ trình. Gộp `ml-serving/SPEC.md`, `ml-serving/PLAN.md`, `llm-serving/PLAN.md` rồi xóa. README viết lại bằng tiếng Anh, chỉ để giới thiệu. Chuyển file theo phần của hệ thống, đổi tên tài liệu `S0.md`…`S10.md` theo nội dung, thay mã đề E1/E2/E3 bằng tên đề. Sơ đồ kiến trúc bằng Mermaid, xóa sơ đồ PNG cũ. Bỏ `CLAUDE.md` khỏi git. Bỏ cách chia "Track S / Track D / Track Học".
 - 2026-12-16: Bản thiết kế ShopSense AI, gộp các quyết định từ buổi chuẩn hóa repo (một sản phẩm cho cả ML và LLM; 23 nhóm hàng; Qdrant; MLflow; reranker; recommender; FastAPI + onnxruntime).
 - Trước 2026-12-16: lịch sử của serving LLM và chuẩn bị dữ liệu nằm trong git log và trong các file kế hoạch cũ.
