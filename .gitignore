@@ -3,7 +3,8 @@ __pycache__/
 .env
 .env.*
 *.env
-ml-serving/data/
+data/files/
+CLAUDE.local.md
 models/
 node_modules/
 .next/

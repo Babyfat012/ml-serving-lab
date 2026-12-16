@@ -1,106 +1,135 @@
-# ML Serving Lab
+# ShopSense AI
 
-Repo này gồm hai dự án chạy model trên phần cứng nhỏ, dùng chung một VM, một Nginx và một Prometheus:
+A shopping search and discovery app over the public [Amazon Reviews 2023](https://amazon-reviews-2023.github.io/) dataset: millions of products from 23 physical-goods categories. Shoppers search **by photo** or **by Vietnamese / English text**, get **recommendations** for what to look at next, read **LLM-written review summaries**, and can **ask a chatbot** that searches the catalog for them. The app is built for buyers who do not know the exact product name, so vague queries such as "outdoor speaker for parties" are the main evaluation target. It runs on one small always-on VM (2 vCPU, 8 GB RAM, no GPU), a laptop with a 4 GB GPU and Google Colab. Non-commercial, for learning only. [Design and roadmap](docs/design.md) (Vietnamese, the single source of truth).
 
-- **Track S, LLM serving** ([`llm-serving/`](llm-serving/)). vLLM chạy Qwen2.5-0.5B trên GPU laptop (RTX 3050, 4 GB). VM nối vào qua reverse SSH tunnel, đặt Open WebUI, Nginx và Prometheus phía trước. Mọi con số do `bench.py` tự đo và đã đối chiếu với `vllm bench serve`.
-- **Track D, ml-serving-lab** ([`ml-serving/`](ml-serving/)). Web app tìm sản phẩm Amazon Electronics bằng ảnh chụp hoặc mô tả chữ. Dùng CLIP ViT-B/32 int8 và faiss SQ8 trên VM 2 vCPU. Embed và fine-tune trên Colab. App vẫn chạy khi laptop tắt.
+> **Status (2026-12-16):** the design is done and the repository has been reorganised around it. The serving infrastructure (VM hardening, reverse tunnel, Nginx, Prometheus, vLLM benchmarking) and an Electronics-only data pilot are complete. The full catalog, the models and the app are the next steps on the [roadmap](docs/design.md#12-lộ-trình).
 
-Đọc chi tiết: [Kế hoạch Track S](llm-serving/PLAN.md) · [Đặc tả ml-serving-lab](ml-serving/SPEC.md) · [Kế hoạch Track D](ml-serving/PLAN.md).
-
-| Hạng mục | Số đo |
+| Data | Size |
 |---|---|
-| Decode vLLM so với giới hạn băng thông VRAM | TPOT **6.3 ms**, đạt **84–86%** băng thông đo được (183 GB/s) ([S4](llm-serving/docs/S4.md)) |
-| Throughput tối đa (prompt 1024 token) | **1 003 tok/s** ở 32 request đồng thời, bão hòa ở c ≈ 32 ([S4](llm-serving/docs/S4.md)) |
-| SLO và sức chứa | TTFT p95 ≤ 1 s, TPOT p50 ≤ 50 ms → **8 request đồng thời** ([S4](llm-serving/docs/S4.md)) |
-| Chi phí khi đi qua VM | TTFT **+154 ms** (khoảng 1 RTT), TPOT chỉ +0.6% ([S9](llm-serving/docs/S9.md)) |
-| CLIP B/32 int8 trên VM | **56 ms/ảnh**, RAM đỉnh **284 MiB** ([SPEC §5](ml-serving/SPEC.md#5-model)) |
-| Catalog ml-serving-lab | 1.6 triệu sản phẩm gốc → **200 nghìn** trong index SQ8, khoảng **196 MiB** RAM ([SPEC §4](ml-serving/SPEC.md#4-dữ-liệu)) |
+| Product metadata, 23 categories | about **18 GB** compressed, read once as a stream to pick the catalog ([data](docs/design.md#5-dữ-liệu)) |
+| Customer reviews, 23 categories | about **53 GB** compressed; kept only for the ~50k most-reviewed products to summarise |
+| Purchase histories (5-core benchmark), Electronics alone | **12.2M** interactions, **1.64M** users, **367k** products |
+| Catalog served from the VM | **3–4M** products (estimate), sized so two vector sets fit side by side for zero-downtime model swaps |
+| Electronics pilot | **1.6M** products surveyed, a 200k catalog, frozen eval sets; product-photo filter AUC **0.955** vs 0.861 zero-shot ([data prep](docs/data-prep.md)) |
 
-**Nên đọc theo thứ tự:** [Kế hoạch Track S](llm-serving/PLAN.md) → [S4: kiểm chứng phép đo](llm-serving/docs/S4.md) → [S9: đo qua VM](llm-serving/docs/S9.md) → [SPEC](ml-serving/SPEC.md) → [Cách tìm kiếm hoạt động](ml-serving/docs/search.md).
+**Where to start:** [Design](docs/design.md) → [How search works](docs/search.md) → [Data prep](docs/data-prep.md) → [Data notebook](training/eda.ipynb).
 
-## Mục lục
+## Contents
 
-- [Track S: LLM serving](#track-s-llm-serving)
-- [Track D: ml-serving-lab](#track-d-ml-serving-lab)
-- [Hạ tầng dùng chung](#hạ-tầng-dùng-chung)
-- [Cấu trúc repo](#cấu-trúc-repo)
-- [Bản đồ tài liệu](#bản-đồ-tài-liệu)
-- [Chạy thử](#chạy-thử)
+- [Features](#features)
+- [Architecture](#architecture)
+- [ML](#ml)
+- [LLM](#llm)
+- [Serving and operations](#serving-and-operations)
+- [Repository layout](#repository-layout)
+- [Documentation map](#documentation-map)
+- [Getting started](#getting-started)
 
-## Track S: LLM serving
+## Features
 
-- **Đo được trần phần cứng:** matmul FP16 đạt **14.4 TFLOPS** (khoảng 84% lý thuyết). Phép copy cho băng thông VRAM thật **183 GB/s**. Từ hai số này suy ra ngưỡng: số nào đo nhanh hơn ngưỡng là phép đo sai. [S0](llm-serving/docs/S0.md) · [S2](llm-serving/docs/S2.md).
-- **`bench.py` đo TTFT, TPOT, E2E:** gửi prompt bằng token id ngẫu nhiên để không trúng prefix cache. Chỉ đo khi máy sạch, mỗi mức đo 3 lần lấy trung vị. Throughput và TPOT lệch dưới 5% so với `vllm bench serve` ở mọi mức. Chênh lệch TTFT khoảng 9 ms mỗi request, giải thích được bằng bước tokenize. [S2](llm-serving/docs/S2.md) · [S3](llm-serving/docs/S3.md) · [S4](llm-serving/docs/S4.md).
-- **Tìm điểm bão hòa:** throughput tăng 7 lần từ c=1 lên c=32, rồi giảm 7% ở c=64. Lúc đó KV cache cần 73 728 token nhưng chỉ có 57 344 token, nên vLLM phải preempt 15 lần. Ràng buộc chặt là TTFT chứ không phải TPOT. [S4](llm-serving/docs/S4.md).
-- **Bảo mật VM:** SSH chỉ dùng key, `ufw`, `fail2ban`, tự cập nhật bảo mật. Key của tunnel bị giới hạn: không mở được shell, không forward được cổng khác. vLLM có API key, gọi không key trả **401**. [S5](llm-serving/docs/S5.md) · [S6](llm-serving/docs/S6.md).
-- **Reverse tunnel:** laptop chủ động mở tunnel tới VM nên không cần mở cổng vào laptop. Tunnel chết thì systemd dựng lại sau khoảng 5 s. [S6](llm-serving/docs/S6.md).
-- **Open WebUI và Nginx:** một câu chat sinh đúng 1 request vào vLLM, không có request ngầm. `bench-mode.sh on` chặn người dùng bằng trang bảo trì (503) nhưng vẫn để `bench.py` đo, không cần reload Nginx. [S7](llm-serving/docs/S7.md) · [S8](llm-serving/docs/S8.md).
-- **Prometheus:** đọc `/metrics` của vLLM qua tunnel, chỉ tốn khoảng **82 MiB** RAM. Đặt bucket histogram trùng ngưỡng SLO (1 s, 50 ms), nên % request đạt SLO là con số chính xác chứ không phải nội suy. [S10](llm-serving/docs/S10.md).
-
-[![Throughput, TTFT và TPOT theo số request đồng thời, prompt 1024 token](llm-serving/results/plot.png)](llm-serving/results/plot.png)
-
-
-## Track D: ml-serving-lab
-
-- **Bài toán:** thấy một món đồ điện tử ngoài đời, chụp ảnh hoặc gõ mô tả, nhận về top-20 sản phẩm kèm giá, số sao và link Amazon. Có nút "Tìm món tương tự" và 👍/👎 để thu feedback. [Đặc tả](ml-serving/SPEC.md).
-- **Dữ liệu:** [Amazon Reviews 2023](https://amazon-reviews-2023.github.io/), nhóm Electronics, 1.6 triệu sản phẩm. Chỉ dùng cho học tập: không phát tán lại dữ liệu hay vector, và app hiển thị ảnh bằng link Amazon gốc.
-- **Tìm kiếm:** mỗi sản phẩm có một vector ghép 1024 chiều `[ảnh | tiêu đề]`. faiss SQ8 nén từ 782 MiB (fp32) xuống khoảng 196 MiB. Hai hệ số `a_photo` / `a_text` quyết định ảnh và chữ nặng nhẹ bao nhiêu, chọn trên tập val. [Cách tìm kiếm hoạt động](ml-serving/docs/search.md).
-- **Đánh giá:**
-  - E1: chữ → sản phẩm.
-  - E2: ảnh phụ → sản phẩm.
-  - E3: khoảng 100 ảnh tự chụp bằng điện thoại, chấm tay.
-  - Metric Recall@1/10 và MRR, có baseline BM25.
-  - Chỉ deploy khi Recall@10 trên E2 tăng và cận dưới của bootstrap CI > 0.
-- **Model registry không cần MLflow:** mỗi phiên bản là một thư mục `models/v<n>/` gồm ONNX int8, index, `catalog.db`, metric và `card.md`. Deploy = đổi symlink `models/current`. Rollback = trỏ symlink về bản cũ.
-- **FE:** Next.js build static export, Nginx phục vụ thẳng, không chạy Node server trên VM. Ảnh được thu nhỏ còn ≤ 512 px ngay trên điện thoại trước khi upload. [Thiết kế](ml-serving/docs/design/mockup.html).
-
-[![Kiến trúc ml-serving-lab: laptop khảo sát dữ liệu và build FE; Colab tải ảnh, embed, fine-tune, xuất ONNX int8 lên Drive; VM chạy Nginx, Next.js static, FastAPI + onnxruntime + faiss, SQLite và Prometheus](ml-serving/docs/diagrams/architecture.png)](ml-serving/docs/diagrams/architecture.png)
-
-
-## Hạ tầng dùng chung
-
-| Thành phần | Track S dùng để | ml-serving-lab dùng lại để |
+| Feature | Example | Built with |
 |---|---|---|
-| VM `test-vm` (2 vCPU, khoảng 2 GB RAM) | Open WebUI, đầu tunnel | API FastAPI, web tĩnh, SQLite, job hằng đêm |
-| Nginx + `bench-mode.sh` | Proxy streaming tới Open WebUI, trang bảo trì | Route cho web và API ml-serving-lab |
-| Prometheus + `alerts.yml` | TTFT, TPOT, số request đang chạy | Độ trễ, lỗi, RAM của API |
-| Cách đo của `bench.py` | Đo LLM khi máy sạch, lấy trung vị | Đo p95 và RAM đỉnh của API ml-serving-lab |
-| Bảo mật VM (S5) | SSH chỉ dùng key, `ufw`, `fail2ban` | Không phải làm lại |
+| 📷 Search by photo | Snap your water bottle → the closest products, with price and rating | CLIP image encoder + Qdrant |
+| 🔎 Search by text | "tai nghe chống ồn giá rẻ" → rewritten to "cheap noise cancelling headphones" → search | LLM query rewriter + CLIP + reranker |
+| ➕ Recommendations | Viewing a camera → lenses, memory cards, camera bags | Recommender |
+| 📝 Review summaries | 52,000 reviews → "Pros: great noise cancelling, 30 h battery. Cons: weak mic outdoors." | LLM, batch job overnight |
+| 💬 Shopping chat | "Running earbuds under $50" → follow-up questions → search tool → compares 3 products | LLM with tool calling |
 
-## Cấu trúc repo
+## Architecture
 
-| Đường dẫn | Nội dung |
+```mermaid
+flowchart LR
+    U["Browser"] -->|HTTPS| N
+
+    subgraph VM["🖥️ VM, always on (2 vCPU, 8 GB RAM)"]
+        N["Nginx"] --> FE["Static web app (Next.js)"]
+        N --> API["API: FastAPI + onnxruntime<br/>(CLIP, reranker, recommender)"]
+        API --> RW["llama.cpp server<br/>(query rewriter)"]
+        API --> Q["Qdrant<br/>(vectors + product data)"]
+        API --> DB["SQLite<br/>(logs, clicks, 👍/👎, review summaries)"]
+        ML["MLflow<br/>(model registry, runs)"]
+        P["Prometheus"] --> API
+        T["Tunnel endpoint"]
+    end
+
+    subgraph L["💻 Laptop (RTX 3050, 4 GB)"]
+        V["vLLM<br/>(review summaries, chat)"]
+    end
+
+    subgraph C["☁️ Colab"]
+        TR["Training: CLIP fine-tune,<br/>reranker, recommender"]
+        EM["CLIP embeddings<br/>for the whole catalog"]
+    end
+
+    API -->|"chat"| T
+    T -.->|"reverse SSH tunnel<br/>(opened by the laptop)"| V
+    TR -->|"register models"| ML
+    EM -->|"vectors (via Drive)"| Q
+```
+
+- **Search and recommendations never depend on the laptop.** When it is off, only the chat pauses; review summaries are precomputed.
+- **A text search:** the query is rewritten by a small LLM on the VM (falls back to the original query after 1 s) → CLIP text vector → Qdrant returns 500 candidates, filtered by price and category during the search → the reranker keeps 20.
+- **Who does what:** the VM serves users and streams the raw dataset to build the catalog; Colab trains every model and embeds the catalog; the laptop runs the LLM for summaries (at night) and chat (by day).
+
+## ML
+
+Every model follows one rule: **rank approaches from simple to complex, score them on the same frozen eval set, and keep a step only if it beats the one before.** Scores carry bootstrap confidence intervals.
+
+- **Search (CLIP + Qdrant):** BM25 → pretrained CLIP ViT-B/32 (ViT-B/16 compared) → CLIP fine-tuned on (image, title) pairs. Each product has one vector built from its image and title vectors; two weights, one for photo and one for text queries, are tuned on validation. Eval sets: generic category queries (Precision@10, the main text set), a product's secondary photo (Recall@10, the main photo set), shortened titles, and ~100 phone photos. [How search works](docs/search.md).
+- **Reranker:** reorders Qdrant's 500 candidates using similarity, rating, review count, price and category. Benchmarked: no rerank → logistic regression → GBDT (LightGBM, XGBoost, CatBoost) → MLP → LLM scorer. Picked by NDCG@10 among models that rerank 500 items in under 50 ms on the VM CPU.
+- **Recommender:** most popular → co-purchase counts → CLIP content similarity → SASRec. Scored by Recall@10 and NDCG@10 on 10k users' real next purchases.
+- **Feedback loop:** clicks and 👍/👎 become new labels for the reranker and recommender → retrain on Colab → `experiment` → promoted to `production` only if it passes the deploy gate.
+
+## LLM
+
+- **Query rewriter (VM CPU, llama.cpp):** turns Vietnamese into an English query plus filters (for example a price cap). A small 0.5B–1.5B 4-bit model under a 1 s p95 budget; on timeout the original query is used, so search never waits on the LLM.
+- **Review summaries (laptop GPU, vLLM, batch):** the 50 most helpful reviews of each of ~50k products → a short pros and cons. Tuned for throughput, not latency.
+- **Shopping chat (laptop GPU, vLLM, streaming):** asks follow-up questions, calls the search tool and reads the review summaries, so answers come from real data. The 4 GB GPU holds one model, so summaries and chat share it.
+- **Model choice:** benchmarked on ~100 Vietnamese queries with reference rewrites and ~50 chat scenarios checked for correct tool calls. The infrastructure was built and measured with Qwen2.5-0.5B, which is too weak in Vietnamese and tool calling and will be replaced.
+
+## Serving and operations
+
+- **One small VM, no orchestration platform:** FastAPI + onnxruntime serve every ML model (CLIP, any reranker and the recommender export to ONNX). Ray Serve, Kubeflow and Triton were considered and rejected for a single 2-vCPU host: an empty Ray Serve app alone measured about 1.1 GB RAM and 29 processes.
+- **Qdrant:** compressed vectors in RAM, full vectors on SSD, HNSW search, filtering during the search, and aliases to switch vector sets without downtime.
+- **MLflow registry:** `clip-encoder`, `reranker`, `recommender` and `query-rewriter`, each with `production` and `experiment` aliases. A model is promoted only if it beats `production` on the frozen eval set in 95% of 1,000 bootstrap resamples, meets its latency and RAM budget on the VM, and a person approves. Rollback points the alias back.
+- **Monitoring:** Prometheus scrapes the API, llama.cpp, Qdrant and vLLM through the tunnel; online metrics (click rate, 👍 rate) come from SQLite in a nightly job.
+- **Hardening:** key-only SSH, `ufw`, `fail2ban`, automatic security updates; the laptop opens the tunnel, so nothing listens on it; the tunnel key cannot open a shell; vLLM needs an API key. [VM security](docs/vm-security.md) · [Reverse tunnel](docs/reverse-tunnel.md).
+
+## Repository layout
+
+| Path | Contents |
 |---|---|
-| `deploy/` | Cấu hình VM dùng chung: Nginx, `bench-mode.sh`, `maintenance.html`, docker-compose (Open WebUI + Prometheus), alerts |
-| `llm-serving/PLAN.md` | Kế hoạch Track S: kiến trúc, lộ trình S0–S11 và H1–H12, các quyết định đã chốt |
-| `llm-serving/bench/`, `llm-serving/results/` | `bench.py` (đo TTFT/TPOT/throughput), `plot.py`; số đo thô `results.csv` và `plot.png` |
-| `llm-serving/docs/` | Hướng dẫn và kết quả từng phase S0–S10 |
-| `ml-serving/SPEC.md`, `ml-serving/PLAN.md` | Đặc tả ml-serving-lab (nguồn chuẩn) và kế hoạch từng bước |
-| `ml-serving/scripts/` | Script Python: khảo sát dữ liệu, kiểm tra link ảnh, gán nhãn ảnh |
-| `ml-serving/docs/` | [Cách tìm kiếm](ml-serving/docs/search.md), hướng dẫn từng phase, thiết kế FE, sơ đồ kiến trúc |
-| `ml-serving/data/` | Dữ liệu Amazon, **không vào git** |
+| `docs/design.md` | Design and roadmap, the single source of truth (Vietnamese) |
+| `docs/` | How each part works and how it was built |
+| `data/` | Scripts to survey, filter and label the dataset and build the eval sets; `data/files/` holds the dataset and is not in git |
+| `training/` | Colab notebooks: data exploration; later CLIP fine-tuning, reranker, recommender |
+| `llm/` | `bench/` (LLM serving benchmark) and `results/` (raw measurements) |
+| `deploy/` | VM config: Nginx, maintenance mode, docker-compose, Prometheus alerts |
 
-## Bản đồ tài liệu
+## Documentation map
 
-| Mảng | Trang |
+Detailed docs are in Vietnamese.
+
+| Area | Pages |
 |---|---|
-| Tổng quan | [Kế hoạch Track S](llm-serving/PLAN.md) · [Đặc tả ml-serving-lab](ml-serving/SPEC.md) · [Kế hoạch Track D](ml-serving/PLAN.md) |
-| Laptop và vLLM | [S0 môi trường](llm-serving/docs/S0.md) · [S1 vLLM](llm-serving/docs/S1.md) |
-| Đo hiệu năng | [S2 một request](llm-serving/docs/S2.md) · [S3 nhiều request](llm-serving/docs/S3.md) · [S4 kiểm chứng và SLO](llm-serving/docs/S4.md) · [S9 đo qua VM](llm-serving/docs/S9.md) |
-| VM và vận hành | [S5 bảo mật](llm-serving/docs/S5.md) · [S6 tunnel](llm-serving/docs/S6.md) · [S7 Open WebUI](llm-serving/docs/S7.md) · [S8 Nginx](llm-serving/docs/S8.md) · [S10 Prometheus](llm-serving/docs/S10.md) |
-| ml-serving-lab | [Chuẩn bị dữ liệu](ml-serving/docs/data-prep.md) · [Cách tìm kiếm](ml-serving/docs/search.md) · [Sơ đồ](ml-serving/docs/diagrams/architecture.png) · [Thiết kế FE](ml-serving/docs/design/mockup.html) |
+| Overview | [Design and roadmap](docs/design.md) · [UI mockup](docs/mockup.html) |
+| Data and search | [Data prep](docs/data-prep.md) · [How search works](docs/search.md) · [Data notebook](training/eda.ipynb) |
+| LLM serving | [Laptop setup](docs/laptop-setup.md) · [vLLM](docs/vllm-setup.md) · [One request](docs/bench-single-request.md) · [Concurrency](docs/bench-concurrency.md) · [Validating the benchmark](docs/bench-validation-slo.md) · [Through the VM](docs/bench-through-vm.md) |
+| VM and operations | [Security](docs/vm-security.md) · [Reverse tunnel](docs/reverse-tunnel.md) · [Nginx and maintenance mode](docs/nginx-bench-mode.md) · [Prometheus](docs/prometheus.md) · [Open WebUI](docs/open-webui.md) |
 
-## Chạy thử
+## Getting started
 
-Cần Python 3.12, [`uv`](https://docs.astral.sh/uv/) và GPU NVIDIA có CUDA. 💻 Chạy trên laptop:
+Needs Python 3.12, [`uv`](https://docs.astral.sh/uv/) and an NVIDIA GPU with CUDA. On the laptop:
 
 ```bash
 uv sync --frozen
 uv run vllm serve Qwen/Qwen2.5-0.5B-Instruct --host 127.0.0.1 --port 8000
 
-# terminal khác
-uv run python llm-serving/bench/bench.py --prompt-tokens 1024 --concurrency 1,8,32   # ghi vào llm-serving/results/
-uv run python llm-serving/bench/plot.py                                              # vẽ plot.png
+# in another terminal
+uv run python llm/bench/bench.py --prompt-tokens 1024 --concurrency 1,8,32   # writes to llm/results/
+uv run python llm/bench/plot.py
 ```
 
-Phần VM (tunnel, Open WebUI, Nginx, Prometheus) làm theo thứ tự [S5](llm-serving/docs/S5.md) → [S10](llm-serving/docs/S10.md). ml-serving-lab bắt đầu từ [chuẩn bị dữ liệu](ml-serving/docs/data-prep.md), tải dữ liệu vào `ml-serving/data/raw/`.
+The VM is set up in this order: [security](docs/vm-security.md) → [tunnel](docs/reverse-tunnel.md) → [Nginx](docs/nginx-bench-mode.md) → [Prometheus](docs/prometheus.md).
+
+**Data notice:** Amazon Reviews 2023 is used for non-commercial learning only. The dataset, its derived files and its vectors are not redistributed; product images are shown through their original links, and each product links back to Amazon.
