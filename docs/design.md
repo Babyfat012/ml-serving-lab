@@ -76,16 +76,16 @@ Một web app giúp người mua **tìm và chọn hàng** trên một sàn thư
 
 ### Sơ đồ
 
-[![Kiến trúc ShopSense AI: VM ở giữa (Nginx, web tĩnh, API, llama.cpp, Qdrant, SQLite, MLflow, Prometheus, job hằng đêm), pipeline train 6 bước trên Colab và Drive bên trái, laptop chạy vLLM bên phải; mũi tên tô màu theo luồng và đánh số thứ tự](diagrams/architecture.png)](diagrams/architecture.png)
+[![Kiến trúc ShopSense AI: VM ở giữa (Nginx, API, llama.cpp, Qdrant, SQLite, MLflow, Prometheus, Grafana, Deployer), pipeline train 6 bước trên Colab và Drive bên trái, laptop chạy vLLM bên phải; mũi tên tô màu theo luồng và đánh số thứ tự](diagrams/architecture.png)](diagrams/architecture.png)
 
 **Cách đọc:**
-- Mỗi hộp là một service.
-- Màu mũi tên cho biết luồng: (S) tìm kiếm, (R) gợi ý, (Q) hỏi đáp, (D) chuẩn bị dữ liệu, (M) train và model, (P) A/B test và đưa lên `production`, (B) tóm tắt review, (O) giám sát, (F) vòng dữ liệu.
+- Mỗi hộp là một service. Chữ trong sơ đồ bằng tiếng Anh để dùng chung cho README.
+- Màu mũi tên cho biết luồng: (S) tìm kiếm, (R) gợi ý, (Q) hỏi đáp, (D) chuẩn bị dữ liệu, (M) train và model, (P) đưa lên `production` và quay lại bản cũ, (B) tóm tắt review, (O) giám sát, (F) vòng dữ liệu.
 - Số đi kèm là thứ tự trong luồng. Ví dụ một lượt tìm đi qua S1 → S2 → S3 → S4.
-- Mũi tên hai đầu là một request và câu trả lời của nó.
-- Khung Colab vẽ **pipeline train 6 bước**: tải → train → chấm → cổng kiểm tra → xuất ONNX và tính vector → lưu và đăng ký ([mục 8](#8-quản-lý-model-và-deploy)).
-- Mũi tên nét chấm là **quyết định của người**, không chở dữ liệu. Ví dụ bạn đổi alias `production` (P4).
-- Chữ trong sơ đồ bằng tiếng Anh để dùng chung cho README.
+- Mũi tên chỉ chiều đi của **request hoặc file**. Câu trả lời đi ngược lại đúng đường đó, không vẽ riêng.
+- Mũi tên nét chấm là **quyết định của người**, không chở dữ liệu. Chỉ có một: bạn đổi alias `production` (P1).
+- Khung Colab vẽ **pipeline train 6 bước** ([mục 8](#8-quản-lý-model-và-deploy)).
+- Web không có ô riêng: Next.js được build sẵn thành file tĩnh, Nginx gửi thẳng cho trình duyệt.
 
 Sửa sơ đồ: mở [`diagrams/architecture.excalidraw`](diagrams/architecture.excalidraw) trên [excalidraw.com](https://excalidraw.com), sửa xong thì xuất lại `architecture.png`.
 
@@ -216,9 +216,11 @@ Người dùng xem vài món → gợi ý món họ có thể muốn tiếp.
 
 | Việc | Ví dụ | Kiểu serving | Chạy ở đâu |
 |---|---|---|---|
-| **Viết lại câu tìm** (`query-rewriter`) | "tai nghe chống ồn chạy bộ dưới 50 đô" → câu tiếng Anh + bộ lọc giá ≤ 50 | Trực tuyến, câu ra ngắn, cần nhanh | 🖥️ VM, llama.cpp server, luôn chạy |
+| **Viết lại câu tìm** (`query-rewriter`) | "tai nghe chống ồn chạy bộ dưới 50 đô" → câu tiếng Anh + bộ lọc giá ≤ 50. **Chỉ chạy khi `lang = vi`** | Trực tuyến, câu ra ngắn, cần nhanh | 🖥️ VM, llama.cpp server, luôn chạy |
 | **Tóm tắt review** | 50 review tiêu biểu → "Ưu… Nhược…", ghi vào Qdrant cùng thông tin sản phẩm | **Theo lô**, ban đêm. Cần xử lý được nhiều nhất mỗi giờ, không cần nhanh từng câu | 💻 Laptop, vLLM |
 | **Hỏi đáp** | Hỏi lại nhu cầu → gọi công cụ tìm và đọc tóm tắt review → so sánh 3 món | Trực tuyến, nhiều lượt, gọi công cụ, trả lời dạng stream | 💻 Laptop, vLLM, qua tunnel |
+
+**Chọn ngôn ngữ:** ô tìm kiếm có nút **VI / EN**. Mặc định lấy theo ngôn ngữ của trình duyệt, request gửi kèm `lang`. Với `lang = vi`, API nhờ llama.cpp viết lại câu (S3). Với `lang = en`, API bỏ qua bước này, đưa thẳng câu cho CLIP. Chọn bằng nút thay vì tự đoán, vì câu gõ không dấu rất khó đoán là tiếng gì.
 
 **Thứ tự làm:** viết lại câu tìm → tóm tắt review → hỏi đáp. Hỏi đáp làm sau cùng vì nó dùng tìm kiếm và tóm tắt review làm nguyên liệu, nhờ vậy trả lời dựa trên dữ liệu thật thay vì tự bịa.
 
@@ -235,7 +237,7 @@ Người dùng xem vài món → gợi ý món họ có thể muốn tiếp.
 
 ## 8. Quản lý model và deploy
 
-**MLflow** giữ lịch sử train, kho model, và **mọi số đo để so sánh model**: số offline từ Colab và báo cáo A/B từ app. Mọi việc train làm trên Colab rồi ghi thẳng vào MLflow trên VM.
+**MLflow** giữ lịch sử train, kho model, và **mọi số đo để so sánh model** (số offline từ Colab), và nhãn mới từ app. Mọi việc train làm trên Colab rồi ghi thẳng vào MLflow trên VM.
 
 | Tên trong MLflow | Là gì |
 |---|---|
@@ -244,9 +246,11 @@ Người dùng xem vài món → gợi ý món họ có thể muốn tiếp.
 | `recommender` | Model gợi ý |
 | `query-rewriter` | LLM viết lại câu tìm, dạng GGUF |
 
-- Mỗi tên có hai **alias**: `production` (đang phục vụ người dùng) và `experiment` (đang thử).
+- Mỗi tên có hai **alias**:
+  - `production`: bản đang phục vụ người dùng. **API chỉ nạp bản này.**
+  - `experiment`: bản vừa qua cổng kiểm tra trên Colab, chờ bạn duyệt.
 - Mỗi phiên bản ghi kèm: ngày, mô tả ("CLIP fine-tune trên 3 triệu cặp"), số đo, commit git, số CU đã dùng. Số thứ tự MLflow tự đánh (1, 2, 3…) chỉ dùng nội bộ.
-- **MLflow chạy trên VM** (Docker + SQLite), mở qua Nginx với HTTPS và mật khẩu. File model nhỏ lưu trên VM. File lớn (vector của hàng triệu món) để trên Drive, MLflow chỉ ghi đường dẫn. **Trong lúc chờ mở cổng 443**, Colab tạm ghi vào một thư mục MLflow trên Drive.
+- **MLflow chạy trên VM** (Docker + SQLite), mở qua Nginx với HTTPS và mật khẩu. File ONNX lưu trên VM. Bộ vector (vài GB) **không** đi qua MLflow (xem "Nạp vector" bên dưới). **Trong lúc chờ mở cổng 443**, Colab tạm ghi vào một thư mục MLflow trên Drive.
 
 ### Model lấy từ đâu
 
@@ -254,51 +258,47 @@ Người dùng xem vài món → gợi ý món họ có thể muốn tiếp.
 |---|---|
 | **Lần đầu** | CLIP gốc `openai/clip-vit-base-patch32` từ **Hugging Face** (M1), xuất ra ONNX, đăng ký làm `clip-encoder` bản đầu. Bản này lên `production` nếu thắng BM25 |
 | **Train lại** | **Luôn bắt đầu lại từ CLIP gốc trên Hugging Face**, train trên tập train cộng nhãn mới. Không train tiếp từ bản `production`: mỗi lần train làm lại được từ đầu, lỗi không dồn qua các lần. Bản `production` chỉ là **mốc so sánh** |
-| **Tính vector cả cửa hàng** | Ngay trong phiên Colab vừa train, bằng đúng model vừa qua cổng kiểm tra. Vector được lưu lên Drive (M2), MLflow ghi đường dẫn tới bộ vector cùng phiên bản model (M3) |
+| **Tính vector cả cửa hàng** | Ngay trong phiên Colab vừa train, bằng đúng model vừa qua cổng kiểm tra (bước 5 bên dưới) |
 | **LLM** (`query-rewriter`, model trên laptop) | Tải file đã nén từ Hugging Face |
 
-### Từ `experiment` lên `production`
+### Pipeline train trên Colab
 
-**Pipeline train trên Colab** (khung Colab trên sơ đồ):
+Khung Colab trên sơ đồ. Notebook chạy từ đầu đến cuối bằng một lần "Run all".
 
 | Bước | Làm gì |
 |---|---|
-| 1. Tải | Dữ liệu train từ Drive (D4), model gốc từ Hugging Face (M1) |
+| 1. Tải | Dữ liệu từ Drive (D4), model gốc từ Hugging Face (M1), nhãn mới từ MLflow (F4) |
 | 2. Train | Fine-tune CLIP, hoặc train reranker / recommender |
 | 3. Chấm | Chấm **cả bản mới lẫn bản `production`** trên đề đã đóng băng: Recall@10, NDCG@10, Precision@10 |
-| 4. Cổng kiểm tra | Lấy mẫu lại đề 1 000 lần (bootstrap). Bản mới hơn `production` trong **≥ 95%** số lần thì đi tiếp. Không thì chỉ ghi lại lần chạy vào MLflow rồi dừng, không đăng ký model |
+| 4. Cổng kiểm tra | Lấy mẫu lại đề 1 000 lần (bootstrap). Bản mới hơn `production` trong **≥ 95%** số lần thì đi tiếp. Không thì chỉ ghi lần chạy vào MLflow rồi dừng, không đăng ký model |
 | 5. Xuất và tính vector | Xuất ONNX. Riêng CLIP: tính vector cho cả cửa hàng ngay trong phiên này |
 | 6. Lưu và đăng ký | Vector lên Drive (M2). Lần chạy, số đo, file ONNX vào MLflow, đăng ký với alias `experiment` (M3) |
 
-Sau đó, bạn chạy script trên VM để nạp bộ vector từ Drive vào **một collection mới** của Qdrant, nằm cạnh collection `production` (M4).
+**Chưa tự động được:** Colab miễn phí không đặt lịch chạy được, nên bạn vẫn phải tự mở notebook và bấm chạy.
 
-**Từ `experiment` lên `production`**, số trong ngoặc khớp với sơ đồ:
+### Deployer: tự nạp, tự deploy, tự quay lại
 
-| Bước | Ở đâu | Làm gì | Ra gì |
-|---|---|---|---|
-| 1. So offline (M3) | ☁️ Colab | Bước 3–4 của pipeline trên | Số đo và khoảng tin cậy trong MLflow. **Thua thì dừng** |
-| 2. A/B trên app (P1) | 🖥️ VM | API nạp **cả hai** bản **một lần lúc khởi động** (M5), không nạp lại theo từng request. Mỗi phiên được chia nhóm cố định theo `hash(session_id)`: **90% `production`, 10% `experiment`**. Người dùng không đổi nhóm giữa chừng. Mỗi câu tìm và click ghi kèm phiên bản nào đã phục vụ | Log trong SQLite |
-| 3. Báo cáo A/B (P2, P3) | 🖥️ VM, job hằng đêm | Tính tỉ lệ click, tỉ lệ 👍, độ trễ của từng nhóm, kèm khoảng tin cậy | Báo cáo ghi vào MLflow, cạnh số offline |
-| 4. Duyệt (P4) | Bạn | Xem MLflow (offline + A/B) và Prometheus (độ trễ, RAM). Đạt thì **tự tay** đổi alias `production`. Claude không tự deploy | Khởi động lại API để nạp bản mới (M5); Qdrant đổi alias sang collection mới |
+**Deployer** là một script Python trên VM, systemd chạy **5 phút một lần**. Việc của bạn chỉ còn hai thứ: **chép file** (vì VM không truy cập được Drive) và **bấm đổi alias** trong MLflow. Phần còn lại Deployer tự làm.
 
-**Điều kiện để lên `production`** (chốt tạm, sẽ bổ sung chi tiết):
-1. **Bước 1 thắng** và không phải do may: 95% số lần lấy mẫu lại, bản mới vẫn hơn.
-2. **Độ trễ p95 và RAM trên VM** nằm trong giới hạn của model đó.
-3. **Bước 3 không tệ hơn**: tỉ lệ click và tỉ lệ 👍 của nhóm `experiment` không thấp hơn nhóm `production` (khoảng tin cậy của hiệu số không nằm hẳn dưới 0).
+| Khi nào | Deployer làm gì |
+|---|---|
+| Có file mới trong thư mục `inbox/` trên VM | **Bộ vector** (M4 → M5): nạp vào **một collection mới** của Qdrant, nằm cạnh collection `production`; kiểm tra số món và thử vài câu tìm; ghi vào MLflow rằng phiên bản đó đã có vector. **Tóm tắt review** (B2 → B3): ghi vào payload của các món tương ứng trong Qdrant |
+| Alias `production` trong MLflow vừa đổi (P1 → P2) | 1. Chuyển alias của Qdrant sang collection mới (P3). 2. Khởi động lại API (P4); API tự tải file ONNX `production` từ MLflow lúc khởi động (P5). 3. Chạy thử vài câu tìm biết trước kết quả |
+| 15 phút sau khi deploy | Hỏi Prometheus (P6). Tỉ lệ lỗi hoặc độ trễ p95 vượt giới hạn thì **tự quay lại bản cũ**: trỏ alias về phiên bản trước, chuyển Qdrant về collection cũ, khởi động lại API, rồi báo qua Grafana |
+| Mỗi đêm | Đọc SQLite (F2), xuất **nhãn mới** từ click và 👍/👎, ghi vào MLflow dưới dạng dataset (F3). Lần train sau, Colab lấy nhãn từ đó (F4) |
 
-**Model nào A/B được trên app:**
+**Vì sao chép tay qua `inbox/`:** VM không truy cập được Drive. Bộ vector nặng vài GB nên cũng không đi qua MLflow, tránh lưu hai lần trên ổ 25 GB. Bạn tải vector từ Drive về laptop rồi `scp` vào `inbox/` (M4). Laptop sau khi tóm tắt review xong thì script tự `scp` vào `inbox/` (B2).
 
-| Model | A/B trên app? | Vì sao |
-|---|---|---|
-| `reranker`, `recommender` | ✅ | Model nhỏ, chạy hai bản cùng lúc không tốn bao nhiêu |
-| `clip-encoder` | ✅ | Qdrant vốn đã được tính chỗ cho 2 bộ vector. Nhóm `experiment` dùng CLIP mới và bộ vector mới |
-| `query-rewriter` | ❌ chỉ so offline | Hai LLM cùng chạy trên CPU 2 lõi thì quá nặng |
+### Điều kiện để lên `production`
 
-**Hạn chế:** ít người dùng thì A/B khó đủ ý nghĩa thống kê. Vì vậy bước 1 là **điều kiện chính**. Bước 3 chỉ để chặn trường hợp bản mới tệ hơn trên người dùng thật, và chỉ chạy sau khi **mở công khai**. Trước đó, bỏ qua bước 2 và 3.
+Chốt tạm, sẽ bổ sung chi tiết:
+1. **Thắng ở cổng kiểm tra** (bước 4 của pipeline) và không phải do may.
+2. **Độ trễ p95 và RAM trên VM** nằm trong giới hạn của model đó. Xem trên Grafana sau khi nạp.
+3. **Bạn duyệt**: xem số offline trong MLflow, rồi tự tay đổi alias `production` (P1). Claude không tự deploy.
 
-**Quay lại bản cũ:** trỏ `production` về phiên bản trước, khi Prometheus cho thấy tỉ lệ lỗi hoặc độ trễ vượt giới hạn (O3).
+**Không làm A/B online lúc này.** A/B cần hai bản cùng phục vụ người thật, nghĩa là API phải nạp cả `experiment`. Ít người dùng thì A/B cũng khó đủ ý nghĩa thống kê. Vì vậy API chỉ nạp `production`; an toàn dựa vào cổng kiểm tra offline và việc Deployer tự quay lại bản cũ. Xem lại sau khi mở công khai ([mục 12](#12-lộ-trình), bước 14).
 
-**Riêng bộ vector trong Qdrant:** model CLIP mới thì phải tính lại toàn bộ vector. Bộ mới được nạp **bên cạnh** bộ cũ (M4), dùng cho nhóm `experiment`. Khi lên `production` thì đổi alias của Qdrant sang. **Bộ cũ được giữ lại** để quay lại. Vì vậy VM phải chứa được 2 bộ vector cùng lúc ([mục 9](#9-serving-và-tài-nguyên-vm)).
+**Riêng bộ vector trong Qdrant:** model CLIP mới thì phải tính lại toàn bộ vector. Bộ mới được nạp **bên cạnh** bộ cũ (M5), rồi chỉ chuyển alias khi deploy. **Bộ cũ được giữ lại** để quay lại. Vì vậy VM phải chứa được 2 bộ vector cùng lúc ([mục 9](#9-serving-và-tài-nguyên-vm)).
 
 ## 9. Serving và tài nguyên VM
 
@@ -311,11 +311,12 @@ Sau đó, bạn chạy script trên VM để nạp bộ vector từ Drive vào *
 | Web | **Next.js static export**, Nginx phục vụ thẳng | Không chạy Node server trên VM, tiết kiệm RAM. Thiết kế gốc: [mockup](mockup.html) |
 
 **API tự làm những gì:**
-- Nạp model một lần khi khởi động: hỏi MLflow alias `production` (và `experiment`, nếu đang A/B) trỏ phiên bản nào rồi tải về.
-- Chia nhóm A/B theo `hash(session_id)`, ghi phiên bản đã phục vụ vào log ([mục 8](#8-quản-lý-model-và-deploy)).
+- Nạp model **một lần khi khởi động**: hỏi MLflow alias `production` trỏ phiên bản nào rồi tải file ONNX về. Không nạp lại theo từng request.
+- Nhận `lang` trong request: `vi` thì gọi llama.cpp viết lại câu trước, `en` thì bỏ qua.
+- Ghi mỗi câu tìm, click, 👍/👎 vào SQLite.
 - `/healthz` để kiểm tra server còn sống.
 - `/metrics` cho Prometheus: số request, độ trễ p95, số lỗi (thư viện `prometheus_client`).
-- Deploy = đổi alias rồi khởi động lại service, gián đoạn vài giây.
+- Deploy do Deployer làm ([mục 8](#8-quản-lý-model-và-deploy)): khởi động lại API, gián đoạn vài giây.
 
 **Cố tình không làm:**
 - **Gom lô (batching):** ít người dùng thì mỗi lô chỉ có 1 câu. Đo thấy CPU quá tải thì mới thêm.
@@ -356,12 +357,15 @@ Dự đoán 3–4 triệu. Admin cấp thêm ổ đĩa thì con số tăng theo.
 
 ## 10. Giám sát và vòng dữ liệu
 
-- **Prometheus** (đã có trên VM): độ trễ, lỗi và RAM của API, llama.cpp, Qdrant; TTFT và TPOT của vLLM qua tunnel. Có cảnh báo khi vượt giới hạn.
-- **SQLite** trên VM: **chỉ làm sổ ghi sự kiện**. Ghi câu tìm, click, 👍/👎 và phiên bản đã phục vụ (F1, P1). Đây là nguồn duy nhất cho báo cáo A/B và nhãn mới. Chọn SQLite vì nó chỉ là một file, không chạy server, gần như không tốn RAM, và job hằng đêm truy vấn được bằng SQL. Tóm tắt review **không** nằm ở đây mà nằm trong Qdrant (B2), để trả về cùng kết quả tìm trong một lần đọc. Ảnh người dùng chỉ được giữ khi họ tick cho phép, xóa sau 30 ngày.
-- **Job hằng đêm** (cron trên VM) đọc SQLite:
-  - tính **chỉ số online** (tỉ lệ click, tỉ lệ 👍) cho từng nhóm A/B, ghi vào MLflow (P3). Không đẩy vào Prometheus;
-  - xuất **nhãn mới** từ click và 👍/👎 lên Drive (F2).
-- **Vòng học:** click và 👍/👎 → nhãn mới cho reranker và recommender → train lại trên Colab → `experiment` → đạt điều kiện → `production`.
+- **Prometheus** (đã có trên VM): mỗi 15 giây lấy số đo của API, llama.cpp, Qdrant, và vLLM qua tunnel: độ trễ, lỗi, RAM, TTFT, TPOT (O1, O2).
+- **Grafana** (mới, khoảng 150 MB RAM): dashboard và báo động, để không phải tự viết query. Đọc hai nguồn:
+  - Prometheus (O3): độ trễ, lỗi, RAM;
+  - SQLite (O4): tỉ lệ click, tỉ lệ 👍.
+
+  Vượt giới hạn thì báo cho bạn (O5).
+- **Log** (dòng chữ, khác với số đo) chưa đưa vào Grafana: xem bằng `docker logs`. Thêm Loki khi thật sự cần tìm trong log.
+- **SQLite** trên VM: **chỉ làm sổ ghi sự kiện**: câu tìm, click, 👍/👎 (F1). Đây là nguồn duy nhất cho tỉ lệ click và nhãn mới. Chọn SQLite vì nó chỉ là một file, không chạy server, gần như không tốn RAM, và truy vấn được bằng SQL. Tóm tắt review nằm trong **payload** của Qdrant (phần thông tin JSON đi kèm mỗi vector), nên tìm ra món nào là có luôn tóm tắt của món đó. Ảnh người dùng chỉ được giữ khi họ tick cho phép, xóa sau 30 ngày.
+- **Vòng học:** click và 👍/👎 → Deployer xuất nhãn mới vào MLflow mỗi đêm (F2, F3) → lần train sau trên Colab dùng nhãn này (F4) → `experiment` → bạn duyệt → `production`.
 
 ## 11. Đã làm được
 
@@ -406,7 +410,7 @@ Ký hiệu: ☑ xong · ☐ chưa làm. Nơi chạy: 💻 laptop · 🖥️ VM �
 | 3 | **Đo chỗ chứa**: dựng Qdrant với 100 nghìn món | 🖥️ | Chốt số món trong cửa hàng ([mục 9](#9-serving-và-tài-nguyên-vm)) |
 | 4 | **Đề chấm và chia tập** cho cửa hàng mới | 💻 | 4 đề tìm kiếm và tập chia đã đóng băng bằng sha256 |
 | 5 | **Baseline tìm kiếm**: BM25, CLIP B/32 và B/16, chọn `a_photo` / `a_text`; tính vector cả cửa hàng | ☁️ | Bảng điểm có khoảng tin cậy; `clip-encoder` đầu tiên trong MLflow (tạm trên Drive) |
-| 6 | **Dựng app**: Qdrant, API, web tĩnh, Prometheus; tìm bằng ảnh và chữ tiếng Anh | 🖥️ 💻 | Tìm được trên điện thoại qua `ssh -L`; đạt mục tiêu độ trễ |
+| 6 | **Dựng app**: Qdrant, API, web tĩnh, Prometheus, Grafana, Deployer; tìm bằng ảnh và chữ tiếng Anh | 🖥️ 💻 | Tìm được trên điện thoại qua `ssh -L`; đạt mục tiêu độ trễ |
 | 7 | **`query-rewriter`**: benchmark model nhỏ, chạy bằng llama.cpp | 💻 🖥️ | Gõ tiếng Việt tìm được; p95 ≤ 1 s; có đường lui khi quá giờ |
 | 8 | **`recommender`** bậc 0 → 3 | 💻 ☁️ | Bảng Recall@10 / NDCG@10; model thắng được đưa lên app |
 | 9 | **`reranker`** bậc 0 → 4 | ☁️ 🖥️ | Bảng NDCG@10 và độ trễ; model thắng được đưa lên app |
@@ -414,7 +418,7 @@ Ký hiệu: ☑ xong · ☐ chưa làm. Nơi chạy: 💻 laptop · 🖥️ VM �
 | 11 | **Tóm tắt review**: chọn model laptop, chạy theo lô | 💻 | Có tóm tắt cho khoảng 50 nghìn món; số đo token/giờ |
 | 12 | **Hỏi đáp** có gọi công cụ | 💻 🖥️ | Đạt bộ 50 tình huống; laptop tắt thì báo "tạm nghỉ" |
 | 13 | **Mở công khai**: HTTPS, giới hạn tốc độ, MLflow server trên VM | 🖥️ | Người lạ vào được qua HTTPS |
-| 14 | **Đề ảnh tự chụp**, chỉ số online và **A/B** | 💻 🖥️ | Có số chấm trên ảnh thật; job hằng đêm ghi báo cáo A/B vào MLflow |
+| 14 | **Đề ảnh tự chụp**, chỉ số online; quyết định có làm A/B không | 💻 🖥️ | Có số chấm trên ảnh thật và tỉ lệ click trên Grafana |
 
 **Trước khi mở công khai, kiểm tra:**
 - Từ mạng ngoài (ví dụ điện thoại dùng 4G), `curl http://eonsr.ddns.net` tới được VM. Nếu nhà mạng chặn cổng 80 thì certbot không xin được chứng chỉ, phải xác minh qua cổng 443 hoặc DNS.
@@ -516,6 +520,7 @@ Phần VM làm theo thứ tự: [bảo mật](vm-security.md) → [tunnel](rever
 
 ## 20. Nhật ký thay đổi
 
+- 2026-12-16: API chỉ nạp `production`, chưa làm A/B online. Thêm **Deployer** (systemd, 5 phút một lần) tự nạp vector và tóm tắt review từ `inbox/`, tự deploy khi alias đổi, tự quay lại bản cũ khi lỗi; mỗi đêm xuất nhãn mới vào MLflow (VM không truy cập Drive). Thêm **Grafana**. Viết lại câu tìm chỉ khi `lang = vi` (nút VI / EN). Bỏ ô Next.js khỏi sơ đồ; mũi tên một đầu.
 - 2026-12-16: Sơ đồ: vẽ pipeline train 6 bước trên Colab, có cổng kiểm tra bootstrap trước khi đăng ký. Bỏ bước tải lại model từ MLflow về Colab: tính vector ngay trong phiên train. Bạn là người chép dữ liệu đã lọc lên Drive. API nạp model lúc khởi động. Tách luồng tìm kiếm (S), gợi ý (R), hỏi đáp (Q). Tóm tắt review chuyển từ SQLite sang Qdrant; SQLite chỉ còn làm sổ ghi sự kiện.
 - 2026-12-16: Thêm cơ chế đưa model lên `production` qua A/B (mục 8): so offline → A/B 90/10 theo phiên → báo cáo A/B hằng đêm vào MLflow → bạn duyệt. Train lại luôn bắt đầu từ CLIP gốc trên Hugging Face; tính vector bằng bản `experiment` lấy từ MLflow. Sơ đồ vẽ lại bằng tiếng Anh, thêm Hugging Face, job hằng đêm và luồng (P).
 - 2026-12-16: Vẽ lại sơ đồ kiến trúc bằng Excalidraw (`docs/diagrams/architecture.excalidraw` + `.png`). Mũi tên tô màu theo luồng và đánh số thứ tự, thay sơ đồ Mermaid ở mục 4. README vẫn dùng Mermaid tiếng Anh.
